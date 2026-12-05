@@ -73,7 +73,8 @@ func rewriteMedia(root *html.Node, base *url.URL, slots bool) []Image {
 		img := Image{
 			N:   len(images) + 1,
 			Src: absURL(imageSrc(n), base),
-			Alt: strings.Join(strings.Fields(attr(n, "alt")), " "),
+			// Icon buttons often have no alt text, only a tooltip.
+			Alt: strings.Join(strings.Fields(firstNonEmptyStr(attr(n, "alt"), attr(n, "title"), attr(n, "aria-label"))), " "),
 		}
 		img.Slot = img.Src != "" && standalone(n) && !tiny(n)
 		images = append(images, img)

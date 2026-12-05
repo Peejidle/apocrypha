@@ -92,6 +92,7 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	}
 	base := baseURL(pageURL)
 	dropControls(root)
+	unwrapLayoutTables(root)
 	doc.Images = rewriteMedia(root, base, opts.ImageSlots)
 	doc.Links = numberLinks(root, base)
 	markCodeBlocks(root)

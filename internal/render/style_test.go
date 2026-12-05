@@ -172,7 +172,7 @@ func TestCodeBoxes(t *testing.T) {
 	}
 	var box []string
 	for _, l := range strings.Split(out, "\n") {
-		if strings.ContainsAny(l, "╭│╰") && !strings.Contains(l, "in a table") {
+		if strings.ContainsAny(l, "╭│╰") {
 			box = append(box, strings.TrimRight(l, " "))
 		}
 	}
@@ -182,6 +182,11 @@ func TestCodeBoxes(t *testing.T) {
 		`  │      fmt.Println("hi")  │`,
 		"  │  }                      │",
 		"  ╰─────────────────────────╯",
+		// A <pre> in a cell makes it a layout table, so it's unwrapped
+		// and its code boxed.
+		"  ╭──────────────╮",
+		"  │  in a table  │",
+		"  ╰──────────────╯",
 	}
 	if strings.Join(box, "\n") != strings.Join(want, "\n") {
 		t.Errorf("box:\n%s\nwant:\n%s\nfull output:\n%s", strings.Join(box, "\n"), strings.Join(want, "\n"), out)
@@ -222,5 +227,31 @@ func TestTerminalTheme(t *testing.T) {
 	}
 	if !strings.Contains(out, "\x1b[35mfunc") {
 		t.Errorf("keyword should be palette magenta:\n%q", out)
+	}
+}
+
+func TestLayoutTables(t *testing.T) {
+	raw := `<table><tr><td class="docs"><p>Loop forever.</p></td><td class="code"><pre>for {}</pre></td></tr>
+<tr><td><p>Then stop.</p></td><td><pre>break</pre></td></tr></table>
+<table><tr><th>Flag</th><th>Meaning</th></tr><tr><td>--lite</td><td>no <b>JavaScript</b></td></tr></table>
+<pre>package main</pre> <pre>import "fmt"</pre>
+<p><a href="/play"><img src="play.png" title="Run code"></a></p>`
+	doc, err := ToMarkdown(raw, "https://x.test/", Options{Mode: Full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := PlainMarkers(doc.Markdown)
+	if strings.Contains(md, "Loop forever. |") || !strings.Contains(md, "| --lite | no **JavaScript** |") {
+		t.Errorf("layout table should be unwrapped, data table kept:\n%s", md)
+	}
+	if !strings.Contains(md, `*\[img: Run code]*[1]`) {
+		t.Errorf("image title should stand in for alt:\n%s", md)
+	}
+	out, _ := NewRenderer("notty").Render(doc.Markdown, 60)
+	if got := strings.Count(out, "╭"); got != 3 {
+		t.Errorf("want 3 boxes (two layout rows, one merged pair), got %d:\n%s", got, out)
+	}
+	if !strings.Contains(out, "│  package main  │\n  │                │\n  │  import \"fmt\"  │") {
+		t.Errorf("adjacent blocks should share a box:\n%s", out)
 	}
 }
