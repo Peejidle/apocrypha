@@ -4,7 +4,7 @@ BINDIR  := $(PREFIX)/bin
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build test vet fmt install uninstall clean golden
+.PHONY: all build test test-short vet fmt install uninstall clean golden
 
 all: build
 
@@ -12,9 +12,13 @@ all: build
 build:
 	go build -trimpath -ldflags '$(LDFLAGS)' -o bin/$(BINARY) ./cmd/apoc
 
-## test: vet and run the test suite
+## test: vet and run the test suite (includes headless-Chromium tests)
 test: vet
 	go test ./...
+
+## test-short: skip the tests that start Chromium
+test-short: vet
+	go test -short ./...
 
 vet:
 	go vet ./...

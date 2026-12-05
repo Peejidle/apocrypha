@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -52,6 +53,10 @@ func (s liteSession) Navigate(ctx context.Context, rawURL string) (*Page, error)
 	return s.l.Navigate(ctx, rawURL)
 }
 
+func (s liteSession) Submit(ctx context.Context, sub Submission) (*Page, error) {
+	return s.l.Submit(ctx, sub)
+}
+
 func (s liteSession) Close() error { return nil }
 
 // Navigate fetches rawURL. It is what every lite session calls.
@@ -64,6 +69,29 @@ func (l *Lite) Navigate(ctx context.Context, rawURL string) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
+	return l.do(req)
+}
+
+// Submit implements form submission without JavaScript: it builds the
+// request a browser would send (see Submission.Request). The shared cookie
+// jar keeps any session a login sets up.
+func (l *Lite) Submit(ctx context.Context, sub Submission) (*Page, error) {
+	method, target, body, ctype, err := sub.Request()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if ctype != "" {
+		req.Header.Set("Content-Type", ctype)
+	}
+	return l.do(req)
+}
+
+// do sends req and turns the response into a Page.
+func (l *Lite) do(req *http.Request) (*Page, error) {
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8,*/*;q=0.5")
 

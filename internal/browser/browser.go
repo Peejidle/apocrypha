@@ -50,6 +50,10 @@ type Session interface {
 	// bounds the whole operation, including waiting for the page to settle.
 	Navigate(ctx context.Context, rawURL string) (*Page, error)
 
+	// Submit fills in and submits a form found on the current page (see
+	// ParseForms) and returns the page that results.
+	Submit(ctx context.Context, sub Submission) (*Page, error)
+
 	// Close releases the session's resources (for rod, its page target).
 	Close() error
 }

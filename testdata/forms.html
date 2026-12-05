@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+<head><title>Sign in</title></head>
+<body>
+  <h1>Sign in</h1>
+  <form id="login" action="/session" method="post">
+    <input type="hidden" name="csrf" value="tok123">
+    <fieldset>
+      <label for="u">Username</label>
+      <input id="u" name="user" type="text" autocomplete="username">
+      <label for="p">Password</label>
+      <input id="p" name="pass" type="password">
+      <label><input type="checkbox" name="remember"> Remember me</label>
+      <input type="text" name="nick" disabled value="x">
+    </fieldset>
+    <button type="button">Show password</button>
+    <button name="action" value="login">Sign in</button>
+    <input type="submit" name="action" value="Sign in with SSO">
+  </form>
+
+  <form action="search" class="find">
+    <input name="q" placeholder="Search the docs">
+    <label>Section
+      <select name="sec">
+        <option value="all">All</option>
+        <option value="guides" selected>Guides</option>
+        <option>API</option>
+      </select>
+    </label>
+    <label><input type="radio" name="sort" value="new" checked> Newest</label>
+    <label><input type="radio" name="sort" value="top"> Top</label>
+  </form>
+
+  <div id="newsletter">
+    <input type="email" aria-label="Email address">
+    <button>Subscribe</button>
+  </div>
+</body>
+</html>

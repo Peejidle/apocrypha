@@ -18,9 +18,10 @@ import (
 
 // fakeBackend serves canned pages keyed by URL.
 type fakeBackend struct {
-	mu    sync.Mutex
-	pages map[string]string // url → body text
-	calls []string
+	mu      sync.Mutex
+	pages   map[string]string // url → body text
+	calls   []string
+	submits []browser.Submission
 }
 
 func (f *fakeBackend) Name() string { return "fake" }
@@ -33,6 +34,9 @@ type fakeSession struct{ f *fakeBackend }
 
 func (s fakeSession) Navigate(ctx context.Context, u string) (*browser.Page, error) {
 	return s.f.Navigate(ctx, u)
+}
+func (s fakeSession) Submit(ctx context.Context, sub browser.Submission) (*browser.Page, error) {
+	return s.f.Submit(ctx, sub)
 }
 func (s fakeSession) Close() error { return nil }
 
@@ -57,6 +61,19 @@ func (f *fakeBackend) Navigate(_ context.Context, u string) (*browser.Page, erro
 		body = b.String()
 	}
 	return &browser.Page{URL: u, Title: "title of " + u, HTML: "<html><body>" + body + "</body></html>"}, nil
+}
+
+// Submit records the submission and returns a page echoing what was sent.
+func (f *fakeBackend) Submit(_ context.Context, sub browser.Submission) (*browser.Page, error) {
+	method, target, body, _, err := sub.Request()
+	if err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	f.submits = append(f.submits, sub)
+	f.mu.Unlock()
+	echo := fmt.Sprintf("<p>%s %s body=%s</p>", method, target, body)
+	return &browser.Page{URL: "https://result.test/", Title: "Result", HTML: "<html><body>" + echo + "</body></html>"}, nil
 }
 
 func newTestModel(t *testing.T) (Model, *fakeBackend) {
