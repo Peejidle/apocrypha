@@ -92,18 +92,30 @@ func unwrap(n *html.Node, keepChildren bool) {
 	parent.RemoveChild(n)
 }
 
-// marker builds the [N] hint node. Outside preformatted text it is wrapped
-// in <code> so glamour draws it as a coloured badge; inside <pre> any markup
-// would be printed literally, so it is plain text there.
-func marker(n int, plain bool) *html.Node {
-	text := &html.Node{Type: html.TextNode, Data: "[" + strconv.Itoa(n) + "]"}
-	if plain {
-		return text
-	}
-	code := &html.Node{Type: html.ElementNode, Data: "code", DataAtom: atom.Code}
-	code.AppendChild(text)
-	return code
+// marker builds the [N] hint node. The brackets are written as the private
+// characters MarkOpen and MarkClose, which pass through Markdown and glamour
+// untouched and take one column each, just like "[" and "]". After
+// rendering, Renderer.Decorate turns them into a styled "[N]" (or hides
+// them) without changing how the text was wrapped.
+func marker(n int, _ bool) *html.Node {
+	return &html.Node{Type: html.TextNode, Data: string(MarkOpen) + strconv.Itoa(n) + string(MarkClose)}
 }
+
+// MarkOpen and MarkClose delimit a link's hint number in Markdown and in
+// rendered text (Unicode private-use characters, so they never clash with
+// page text).
+const (
+	MarkOpen  = '\uE000'
+	MarkClose = '\uE001'
+)
+
+// PlainMarkers spells hint markers as "[N]", for display without styling
+// and for tests.
+func PlainMarkers(s string) string {
+	return markerSpeller.Replace(s)
+}
+
+var markerSpeller = strings.NewReplacer(string(MarkOpen), "[", string(MarkClose), "]")
 
 // resolveHref turns an href into an absolute URL worth numbering. Script
 // pseudo-links and bare "#" placeholders are skipped.

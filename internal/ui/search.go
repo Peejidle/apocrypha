@@ -127,14 +127,14 @@ func (m *Model) clearSearch() {
 		return
 	}
 	m.search = searchState{}
-	m.vp.SetContent(m.tab.content)
+	m.setView(m.tab.content)
 }
 
 // showSearch paints the highlights and scrolls the current match into view,
 // about a third of the way down the screen.
 func (m *Model) showSearch() {
 	off := m.vp.YOffset
-	m.vp.SetContent(highlight(m.tab.content, m.search.matches, m.search.current))
+	m.setView(highlight(m.tab.content, m.search.matches, m.search.current))
 	if len(m.search.matches) == 0 {
 		m.vp.SetYOffset(off)
 		return

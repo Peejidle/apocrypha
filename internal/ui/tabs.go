@@ -100,7 +100,7 @@ func (m *Model) activate(i int) tea.Cmd {
 	m.search = searchState{}
 	m.layout() // the tab bar appears or disappears with the second tab
 
-	m.vp.SetContent(m.tab.content)
+	m.setView(m.tab.content)
 	m.vp.SetYOffset(m.tab.offset)
 
 	cmds := []tea.Cmd{m.windowTitle()}

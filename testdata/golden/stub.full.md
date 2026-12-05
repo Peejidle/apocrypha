@@ -1,1 +1,1 @@
-All systems operational History`[1]`
+All systems operational History[1]

@@ -25,9 +25,35 @@ type Config struct {
 	// Images turns inline images on or off at startup in terminals that
 	// support them. Unset means on.
 	Images *bool `toml:"images"`
+	// Style controls how pages look.
+	Style Style `toml:"style"`
 	// Keys overrides normal-mode keybinds: action name → keys. Actions not
 	// listed keep their defaults.
 	Keys map[string]KeyList `toml:"keys"`
+}
+
+// Style is the [style] table.
+type Style struct {
+	// MaxWidth caps the text width in columns (wider windows centre it).
+	// Unset means DefaultMaxWidth; 0 means no limit.
+	MaxWidth *int `toml:"max_width"`
+	// Theme is a built-in theme name, a JSON theme file, or "auto" (dark or
+	// light to match the terminal). Unset means auto.
+	Theme string `toml:"theme"`
+	// Links is how link numbers are shown: badge, subtle or hidden.
+	Links string `toml:"links"`
+}
+
+// DefaultMaxWidth is the text width used when max_width isn't set: about
+// as wide as comfortable reading gets.
+const DefaultMaxWidth = 100
+
+// TextWidth is the configured max_width, with the default applied.
+func (s Style) TextWidth() int {
+	if s.MaxWidth == nil {
+		return DefaultMaxWidth
+	}
+	return *s.MaxWidth
 }
 
 // KeyList is one or more keys, written in the config as a string or an
@@ -125,6 +151,10 @@ func Load(path string) (Config, error) {
 			keys = append(keys, k)
 		}
 		problems = append(problems, "unknown setting "+strings.Join(keys, ", "))
+	}
+	if c.Style.MaxWidth != nil && *c.Style.MaxWidth != 0 && *c.Style.MaxWidth < 40 {
+		problems = append(problems, fmt.Sprintf("max_width = %d: use 0 (no limit) or at least 40", *c.Style.MaxWidth))
+		c.Style.MaxWidth = nil
 	}
 	if c.SearchEngine != "" {
 		tmpl, err := SearchTemplate(c.SearchEngine)

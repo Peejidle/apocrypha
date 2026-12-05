@@ -75,7 +75,10 @@ func fillSlots(content string, pics map[int]pic, width int) string {
 			continue
 		}
 		if p, ok := pics[n]; ok && p.cols+4 <= width {
-			out = append(out, media.Placeholder(p.id, p.cols, p.rows, "  ")...)
+			// Indent like the text around it (which may be centred).
+			plain := ansi.Strip(lines[i])
+			indent := plain[:len(plain)-len(strings.TrimLeft(plain, " "))]
+			out = append(out, media.Placeholder(p.id, p.cols, p.rows, indent)...)
 			continue
 		}
 		if i+1 < len(lines) && strings.TrimSpace(ansi.Strip(lines[i+1])) == "" {
@@ -151,7 +154,7 @@ func (m Model) handleImages(msg imagesMsg) (tea.Model, tea.Cmd) {
 	var gfx strings.Builder
 	for n, p := range msg.pics {
 		cols, rows := media.Fit(p.Width, p.Height, msg.cellW, msg.cellH,
-			min(maxImageCols, m.vp.Width-4), min(maxImageRows, max(m.vp.Height-2, 1)))
+			min(maxImageCols, m.renderer.TextWidth(m.vp.Width)-4), min(maxImageRows, max(m.vp.Height-2, 1)))
 		if cols == 0 {
 			continue
 		}
@@ -279,7 +282,7 @@ func (m Model) handleDoc(msg docMsg) (tea.Model, tea.Cmd) {
 		if modeChanged {
 			// Different text altogether: keeping the relative position
 			// would land somewhere arbitrary.
-			m.vp.SetContent(msg.content)
+			m.setView(msg.content)
 			m.vp.GotoTop()
 		} else {
 			m.setContentKeepPosition(msg.content)

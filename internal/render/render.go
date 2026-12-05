@@ -24,7 +24,7 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/strikethrough"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
 	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/glamour/styles"
+	"github.com/charmbracelet/glamour/ansi"
 	readability "github.com/go-shiori/go-readability"
 	"golang.org/x/net/html"
 )
@@ -225,22 +225,6 @@ func baseURL(pageURL string) *url.URL {
 	return u
 }
 
-// styleOption returns the glamour style, adjusted for link hints. Hints are
-// inline code spans, and the stock styles pad those with a space either
-// side, which leaves gaps like "Weser [3]  estuary" and "County [7] ,".
-// The padding is removed so a hint sits against its link text; the badge
-// colour still sets it apart.
-func styleOption(name string) glamour.TermRendererOption {
-	base, ok := styles.DefaultStyles[name]
-	if !ok {
-		// Unknown name: let glamour report it when the renderer is built.
-		return glamour.WithStandardStyle(name)
-	}
-	cfg := *base // a shallow copy is enough: only string fields change
-	cfg.Code.Prefix, cfg.Code.Suffix = "", ""
-	return glamour.WithStyles(cfg)
-}
-
 var blankRuns = regexp.MustCompile(`\n{3,}`)
 
 // tidy normalises whitespace: trailing spaces and runs of blank lines are
@@ -259,47 +243,99 @@ func tidy(md string) string {
 // renderer per wrap width, since building one parses the whole style sheet.
 // It is safe for concurrent use.
 type Renderer struct {
-	style string
+	theme    ansi.StyleConfig
+	plain    bool // a theme without colour (notty, ascii)
+	maxWidth int
+	links    LinkStyle
+	badge    string // SGR that starts a badge-style hint marker
 
 	mu    sync.Mutex
 	cache map[int]*glamour.TermRenderer
 }
 
-// NewRenderer returns a Renderer using a glamour standard style name such as
-// "dark", "light" or "notty" (plain text, used by tests).
+// New returns a Renderer for the given style. It fails only if the theme
+// is neither a built-in name nor a readable theme file.
 //
-// The style must be chosen up front rather than with glamour's auto style,
+// The theme must be chosen up front rather than with glamour's auto style,
 // because auto-detection queries the terminal and would race with Bubble
 // Tea's input reader.
-func NewRenderer(style string) *Renderer {
-	return &Renderer{style: style, cache: make(map[int]*glamour.TermRenderer)}
+func New(st Style) (*Renderer, error) {
+	theme, err := LoadTheme(st.Theme)
+	if err != nil {
+		return nil, err
+	}
+	theme.Code.Prefix, theme.Code.Suffix = "", "" // padding around [N] badges and code spans
+	plain := st.Theme == "notty" || st.Theme == "ascii"
+	return &Renderer{
+		theme:    theme,
+		plain:    plain,
+		maxWidth: max(st.MaxWidth, 0),
+		links:    st.Links,
+		badge:    badgeSGR(theme),
+		cache:    make(map[int]*glamour.TermRenderer),
+	}, nil
 }
 
-// Render renders md wrapped to width columns.
-func (r *Renderer) Render(md string, width int) (string, error) {
-	if width < 20 {
-		width = 20
+// NewRenderer returns a Renderer for a built-in theme such as "dark",
+// "light" or "notty" (plain text, used by tests), with no width limit and
+// badge-style link numbers. It panics on an unknown name.
+func NewRenderer(theme string) *Renderer {
+	r, err := New(Style{Theme: theme})
+	if err != nil {
+		panic(err)
 	}
+	return r
+}
+
+// TextWidth is how wide text is wrapped in a window width columns wide.
+func (r *Renderer) TextWidth(width int) int {
+	width = max(width, 20)
+	if r.maxWidth > 0 && width > r.maxWidth {
+		return max(r.maxWidth, 20)
+	}
+	return width
+}
+
+// Render renders md for a window width columns wide: wrapped to TextWidth
+// and, if that is narrower than the window, centred. Hint markers are left
+// as MarkOpen/MarkClose; see Decorate.
+func (r *Renderer) Render(md string, width int) (string, error) {
+	width = max(width, 20)
+	wrap := r.TextWidth(width)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	tr, ok := r.cache[width]
+	tr, ok := r.cache[wrap]
 	if !ok {
 		var err error
 		tr, err = glamour.NewTermRenderer(
-			styleOption(r.style),
-			glamour.WithWordWrap(width),
+			glamour.WithStyles(r.theme),
+			glamour.WithWordWrap(wrap),
 		)
 		if err != nil {
 			return "", fmt.Errorf("creating renderer: %w", err)
 		}
-		r.cache[width] = tr
+		r.cache[wrap] = tr
 	}
 
 	out, err := tr.Render(md)
 	if err != nil {
 		return "", fmt.Errorf("rendering markdown: %w", err)
 	}
+	if pad := (width - wrap) / 2; pad > 0 {
+		out = indent(out, strings.Repeat(" ", pad))
+	}
 	return out, nil
+}
+
+// indent prefixes every non-empty line.
+func indent(s, prefix string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		if l != "" {
+			lines[i] = prefix + l
+		}
+	}
+	return strings.Join(lines, "\n")
 }

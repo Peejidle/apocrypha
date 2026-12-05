@@ -31,6 +31,7 @@ apoc                              # welcome page; press o to open a URL
 apoc https://en.wikipedia.org     # open a page straight away
 apoc --lite example.com           # no Chromium, no JavaScript: plain HTTP
 apoc --config ~/alt.toml          # a different config file
+apoc --dump-theme dark > my.json  # a theme to start customizing from
 ```
 
 `--lite` starts instantly and uses almost no memory, but sites that build
@@ -198,6 +199,11 @@ start_page    = "https://lobste.rs"   # opened when no URL is given
 search_engine = "brave"               # or a URL with %s for the query
 images        = false                 # start with inline images off
 
+[style]
+max_width = 100                       # longest line; wider windows centre the text
+theme     = "dracula"                 # built-in name, a JSON theme file, or "auto"
+links     = "subtle"                  # badge, subtle, or hidden
+
 [keys]
 quit      = "Q"                       # a key…
 down      = ["j", "ctrl+n"]           # …or a list (replaces the defaults)
@@ -206,6 +212,34 @@ page_down = ["space", "ctrl+f"]
 
 Search engines by name: `duckduckgo` (the default, its HTML version),
 `google`, `bing`, `brave`, `startpage`, `kagi`, `mojeek`, `wikipedia`.
+
+### Styling
+
+- **`max_width`** caps the line length (100 columns by default) and centres
+  the text in wider windows. Long lines are hard to read, and in a big
+  terminal they can stretch to 200+ characters. Set it to `0` to use the
+  whole window.
+- **`theme`** picks the colours: `auto` (dark or light to match your
+  terminal, the default), a built-in theme (`dark`, `light`, `dracula`,
+  `tokyo-night`, `pink`, `ascii`, `notty`), or your own JSON theme file. To
+  make one, dump a built-in theme and edit it:
+
+  ```sh
+  apoc --dump-theme dark > ~/.config/apocrypha/theme.json
+  ```
+
+  then set `theme = "~/.config/apocrypha/theme.json"`. The format is
+  [glamour's style format]: colours (256-colour numbers like `"203"`, or
+  `"#rrggbb"`), bold, italic and so on for each element (`document`,
+  `heading`, `h1`–`h6`, `paragraph`, `link`, `code`, `code_block`, `table`,
+  …). Link-number badges use the theme's `code` colours. The
+  `GLAMOUR_STYLE` environment variable overrides the theme for one run.
+- **`links`** sets how link numbers look: `badge` (coloured `[12]`, the
+  default), `subtle` (dim `[12]`), or `hidden`. Hidden numbers appear only
+  while you pick a link with `f` / `F`. The text doesn't shift when they do,
+  because room for them is kept, so lines can wrap a little early.
+
+[glamour's style format]: https://github.com/charmbracelet/glamour/tree/master/styles
 
 Problems in the file are shown in the status bar at startup, such as an
 unknown setting, an unknown action, or two actions sharing a key. The rest
@@ -257,13 +291,14 @@ Loading a page:
    search results, where readability latches onto one box, keep far less.
    Dropdowns (`<select>`) are removed, because their options aren't content.
    Images become `[img: alt]`, and media players become `[video: …]` links.
-3. **Number links**: each `<a href>` is unwrapped, followed by a `[N]`
-   marker (an inline code span, so it renders as a coloured badge), and its
-   absolute URL is recorded in `Document.Links`.
+3. **Number links**: each `<a href>` is unwrapped, followed by an `[N]`
+   marker, and its absolute URL is recorded in `Document.Links`. The
+   brackets are private-use characters, so after rendering they can be styled
+   as a badge, dimmed, or hidden without re-wrapping the text.
 4. **Convert**: [html-to-markdown] (with table and strikethrough plugins)
    turns it into Markdown.
 5. **Render**: [glamour] draws the Markdown for the terminal, wrapped to the
-   window width. The Markdown is cached, so a resize only repeats this step.
+   window width (or `max_width`, centred). The Markdown is cached, so a resize only repeats this step.
 
 With images on, standalone images are then downloaded in the background,
 scaled down, sent to the terminal once each, and swapped in for marker lines
@@ -284,8 +319,8 @@ that may not be running (on a bare Hyprland session it would otherwise hang
 on every request). As a result, cookies in that profile are encrypted with
 Chromium's built-in key instead of a keyring secret.
 
-The Markdown theme follows your terminal's background (dark or light). Set
-`GLAMOUR_STYLE=dark|light|dracula|tokyo-night|…` to override it.
+By default the colour theme follows your terminal's background (dark or
+light). See [Styling](#styling) to change it.
 
 ## Development
 

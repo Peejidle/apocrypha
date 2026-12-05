@@ -51,7 +51,7 @@ func TestToMarkdown(t *testing.T) {
 			contains: []string{
 				"# The Lighthouse Keepers of Skerryvore",
 				"## Life on the rock",
-				"Fresnel lens`[1]`",
+				"Fresnel lens[1]",
 				"- Trim the wicks at sunset",
 				"> The sea was our only neighbour",
 			},
@@ -72,14 +72,14 @@ func TestToMarkdown(t *testing.T) {
 			pageURL: base,
 			mode:    Full,
 			contains: []string{
-				"Read the introduction`[1]`, the guide`[2]`, or the external FAQ`[3]`.",
-				"Contact the team`[4]`.",
-				"The introduction`[1]` is worth", // same URL, same number
-				"Fresnel lenses.`[5]`",           // citation text replaced by the hint
-				"Toggle menu Back to top",        // unfollowable links become plain text
-				"see apoc(1)[7]",                 // no backticks inside <pre>
+				"Read the introduction[1], the guide[2], or the external FAQ[3].",
+				"Contact the team[4].",
+				"The introduction[1] is worth", // same URL, same number
+				"Fresnel lenses.[5]",           // citation text replaced by the hint
+				"Toggle menu Back to top",      // unfollowable links become plain text
+				"see apoc(1)[7]",               // no backticks inside <pre>
 			},
-			excludes: []string{"](https://example.com/docs", "](#", "javascript", "[1]`[5]`"},
+			excludes: []string{"](https://example.com/docs", "](#", "javascript", "[1][5]"},
 			wantLinks: []string{
 				"https://example.com/docs/intro",
 				"https://example.com/blog/guide.html",
@@ -95,7 +95,7 @@ func TestToMarkdown(t *testing.T) {
 			fixture:   "links.html",
 			pageURL:   "",
 			mode:      Full,
-			contains:  []string{"introduction`[1]`"},
+			contains:  []string{"introduction[1]"},
 			wantLinks: []string{"/docs/intro", "guide.html", "https://other.example.net/faq", "mailto:hello@example.com", "#cite-1", "/gallery", "/man/apoc"},
 		},
 		{
@@ -122,7 +122,7 @@ func TestToMarkdown(t *testing.T) {
 			mode:          Reader,
 			wantExtracted: true,
 			wantTitle:     "Status",
-			contains:      []string{"All systems operational", "History`[1]`"},
+			contains:      []string{"All systems operational", "History[1]"},
 			wantLinks:     []string{"https://status.example.org/history"},
 		},
 		{
@@ -131,7 +131,7 @@ func TestToMarkdown(t *testing.T) {
 			pageURL: "https://html.duckduckgo.com/html/?q=lighthouse",
 			mode:    Reader,
 			// wantExtracted false: readability keeps only the infobox
-			contains: []string{"## Result 1:", "## Result 10:", "site10.example/page`[11]`"},
+			contains: []string{"## Result 1:", "## Result 10:", "site10.example/page[11]"},
 			excludes: []string{"All Regions", "Argentina"}, // <select> options are not content
 			wantLinks: []string{
 				"https://en.wikipedia.org/wiki/Lighthouse",
@@ -152,6 +152,7 @@ func TestToMarkdown(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			doc, err := ToMarkdown(readFixture(t, tt.fixture), tt.pageURL, Options{Mode: tt.mode})
+			doc.Markdown = PlainMarkers(doc.Markdown)
 			if err != nil {
 				t.Fatalf("ToMarkdown: %v", err)
 			}
@@ -227,6 +228,7 @@ func TestGolden(t *testing.T) {
 			name := strings.TrimSuffix(filepath.Base(path), ".html") + "." + mode.String()
 			t.Run(name, func(t *testing.T) {
 				doc, err := ToMarkdown(readFixture(t, filepath.Base(path)), "https://example.com/blog/post", Options{Mode: mode})
+				doc.Markdown = PlainMarkers(doc.Markdown)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -300,6 +302,7 @@ func TestMedia(t *testing.T) {
 
 	t.Run("images", func(t *testing.T) {
 		doc, err := ToMarkdown(raw, page, Options{Mode: Full})
+		doc.Markdown = PlainMarkers(doc.Markdown)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -325,7 +328,7 @@ func TestMedia(t *testing.T) {
 		for _, s := range []string{
 			`*\[img: The tower at dusk]*`,
 			`granite *\[img: granite icon]* from`,
-			`*\[img: Fresnel lens]*` + "`[1]`", // a linked image keeps its hint
+			`*\[img: Fresnel lens]*` + "[1]", // a linked image keeps its hint
 			`*\[img]*`,
 		} {
 			if !strings.Contains(doc.Markdown, s) {
@@ -339,6 +342,7 @@ func TestMedia(t *testing.T) {
 
 	t.Run("slots", func(t *testing.T) {
 		doc, err := ToMarkdown(raw, page, Options{Mode: Full, ImageSlots: true})
+		doc.Markdown = PlainMarkers(doc.Markdown)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,6 +363,7 @@ func TestMedia(t *testing.T) {
 
 	t.Run("players become followable links", func(t *testing.T) {
 		doc, err := ToMarkdown(raw, page, Options{Mode: Full})
+		doc.Markdown = PlainMarkers(doc.Markdown)
 		if err != nil {
 			t.Fatal(err)
 		}

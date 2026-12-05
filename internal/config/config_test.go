@@ -47,6 +47,34 @@ down = ["j", "ctrl+n"]
 			},
 		},
 		{
+			name: "style",
+			body: "[style]\nmax_width = 0\ntheme = \"dracula\"\nlinks = \"hidden\"",
+			check: func(t *testing.T, c Config) {
+				if c.Style.TextWidth() != 0 || c.Style.Theme != "dracula" || c.Style.Links != "hidden" {
+					t.Errorf("style = %+v", c.Style)
+				}
+			},
+		},
+		{
+			name: "default max width",
+			body: `start_page = "x"`,
+			check: func(t *testing.T, c Config) {
+				if c.Style.TextWidth() != DefaultMaxWidth {
+					t.Errorf("TextWidth = %d", c.Style.TextWidth())
+				}
+			},
+		},
+		{
+			name:    "silly max width",
+			body:    "[style]\nmax_width = 10",
+			wantErr: "max_width = 10",
+			check: func(t *testing.T, c Config) {
+				if c.Style.TextWidth() != DefaultMaxWidth {
+					t.Errorf("should fall back to the default: %d", c.Style.TextWidth())
+				}
+			},
+		},
+		{
 			name: "custom search URL",
 			body: `search_engine = "https://search.example/?q=%s&lang=en"`,
 			check: func(t *testing.T, c Config) {

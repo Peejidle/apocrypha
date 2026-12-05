@@ -6,7 +6,7 @@ For more than a century the light was tended by three keepers at a time, who wor
 
 ## Life on the rock
 
-The keepers' day was governed by the lamp. Wicks had to be trimmed, brass polished, and the great lens cleaned of salt before dusk. A Fresnel lens`[1]` concentrates the flame into a beam visible for eighteen nautical miles, but only if the glass is spotless.
+The keepers' day was governed by the lamp. Wicks had to be trimmed, brass polished, and the great lens cleaned of salt before dusk. A Fresnel lens[1] concentrates the flame into a beam visible for eighteen nautical miles, but only if the glass is spotless.
 
 - Trim the wicks at sunset
 - Wind the clockwork every two hours

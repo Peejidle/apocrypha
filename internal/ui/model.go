@@ -223,7 +223,13 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		return m.resize(msg)
 
 	case tea.KeyMsg:
-		return m.handleKey(msg)
+		hints := m.input == modeHint
+		res, cmd := m.handleKey(msg)
+		if next, ok := res.(Model); ok && (next.input == modeHint) != hints {
+			next.refreshView() // link numbers may show only in hint mode
+			return next, cmd
+		}
+		return res, cmd
 
 	case spinner.TickMsg:
 		// Let the spinner die out once no tab is loading.

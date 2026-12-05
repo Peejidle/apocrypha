@@ -39,6 +39,7 @@ func run() error {
 	lite := flag.Bool("lite", false, "use plain HTTP instead of headless Chromium (no JavaScript)")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	configPath := flag.String("config", "", "config file (default ~/.config/apocrypha/config.toml)")
+	dumpTheme := flag.String("dump-theme", "", "print a built-in theme as JSON (a starting point for a custom theme) and exit")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: apoc [--lite] [--config FILE] [URL]\n\n")
 		flag.PrintDefaults()
@@ -47,6 +48,14 @@ func run() error {
 
 	if *showVersion {
 		fmt.Println("apoc", version)
+		return nil
+	}
+	if *dumpTheme != "" {
+		data, err := render.ThemeJSON(*dumpTheme)
+		if err != nil {
+			return err
+		}
+		fmt.Println(string(data))
 		return nil
 	}
 	if flag.NArg() > 1 {
@@ -68,6 +77,10 @@ func run() error {
 	if err != nil {
 		warnings = append(warnings, err)
 	}
+	renderer, err := newRenderer(cfg.Style)
+	if err != nil {
+		warnings = append(warnings, err)
+	}
 
 	backend, err := newBackend(*lite)
 	if err != nil {
@@ -85,7 +98,7 @@ func run() error {
 	}
 	model := ui.New(ui.Options{
 		Backend:   backend,
-		Renderer:  render.NewRenderer(glamourStyle()),
+		Renderer:  renderer,
 		StartURL:  start,
 		SearchURL: cfg.SearchEngine,
 		Keys:      keys,
@@ -133,12 +146,40 @@ func newBackend(lite bool) (browser.Backend, error) {
 	return browser.NewRod()
 }
 
+// newRenderer builds the page renderer from the [style] settings. On a bad
+// setting it reports the problem and uses the default for that setting.
+func newRenderer(cs config.Style) (*render.Renderer, error) {
+	var problems []error
+	st := render.Style{Theme: glamourStyle(cs.Theme), MaxWidth: cs.TextWidth()}
+	if cs.Links != "" {
+		links, err := render.ParseLinkStyle(cs.Links)
+		if err != nil {
+			problems = append(problems, err)
+		}
+		st.Links = links
+	}
+	r, err := render.New(st)
+	if err != nil {
+		problems = append(problems, err)
+		st.Theme = glamourStyle("auto")
+		r, err = render.New(st)
+		if err != nil {
+			return nil, err // can't happen: built-in themes always load
+		}
+	}
+	return r, errors.Join(problems...)
+}
+
 // glamourStyle chooses the Markdown theme. It must be decided before Bubble
 // Tea takes over the terminal, because detecting the background colour means
-// querying the terminal and reading its reply. $GLAMOUR_STYLE overrides.
-func glamourStyle() string {
+// querying the terminal and reading its reply. $GLAMOUR_STYLE overrides the
+// config file's theme; with neither, dark or light follows the terminal.
+func glamourStyle(configured string) string {
 	if s := os.Getenv("GLAMOUR_STYLE"); s != "" {
 		return s
+	}
+	if configured != "" && configured != "auto" {
+		return configured
 	}
 	if lipgloss.HasDarkBackground() {
 		return "dark"

@@ -8,16 +8,16 @@ Skerryvore from the south.
 
 Built with granite *\[img: granite icon]* from Hynish.
 
-*\[img: Fresnel lens]*`[1]`
+*\[img: Fresnel lens]*[1]
 
 *\[img]*
 
 *\[img: RSS]*
 
-\[video: Storm footage]`[2]`
+\[video: Storm footage][2]
 
-\[audio: foghorn.ogg]`[3]`
+\[audio: foghorn.ogg][3]
 
-\[video: YouTube]`[4]`
+\[video: YouTube][4]
 
-\[video: Vimeo]`[5]`
+\[video: Vimeo][5]

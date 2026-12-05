@@ -189,7 +189,7 @@ func (m Model) handleLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.search = searchState{} // a new page: the old search is meaningless
-	m.vp.SetContent(msg.content)
+	m.setView(msg.content)
 	m.vp.SetYOffset(offset)
 	cmds = append(cmds, m.windowTitle())
 	if msg.width != m.vp.Width {
@@ -270,8 +270,27 @@ func (m *Model) setContentKeepPosition(content string) {
 	if total > 0 {
 		ratio = float64(m.vp.YOffset) / float64(total)
 	}
-	m.vp.SetContent(content)
+	m.setView(content)
 	m.vp.SetYOffset(int(ratio * float64(m.vp.TotalLineCount())))
+}
+
+// setView shows content (the active tab's rendered page, possibly with
+// search highlights) in the viewport, with link numbers drawn in the
+// configured style. They are always visible in hint mode.
+func (m *Model) setView(content string) {
+	m.vp.SetContent(m.renderer.Decorate(content, m.input == modeHint))
+}
+
+// refreshView redraws the viewport from the active tab without moving it,
+// e.g. when hint mode starts or ends.
+func (m *Model) refreshView() {
+	off := m.vp.YOffset
+	if m.search.query != "" {
+		m.setView(highlight(m.tab.content, m.search.matches, m.search.current))
+	} else {
+		m.setView(m.tab.content)
+	}
+	m.vp.SetYOffset(off)
 }
 
 // offsetOf is t's scroll position: live from the viewport for the active

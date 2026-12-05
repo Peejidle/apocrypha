@@ -16,6 +16,23 @@ search_engine = "duckduckgo"
 # toggles them).
 # images = true
 
+# How pages look.
+[style]
+# Longest line of text, in columns. Wider windows centre the text. 0 uses
+# the whole window.
+max_width = 100
+
+# Colours: "auto" (dark or light to match your terminal), a built-in theme
+# (dark, light, dracula, tokyo-night, pink, ascii, notty), or the path of a
+# JSON theme file. To make your own, start from a built-in one:
+#   apoc --dump-theme dark > ~/.config/apocrypha/theme.json
+# theme = "~/.config/apocrypha/theme.json"
+theme = "auto"
+
+# Link numbers: "badge" (coloured [12]), "subtle" (dim [12]), or "hidden"
+# (shown only while picking a link with f / F).
+links = "badge"
+
 # Keybinds, by action. A key or a list of keys; listing an action replaces
 # all of its default keys. Key names: single characters ("j", "G", "/"),
 # "ctrl+x", "alt+x", "space", "enter", "esc", "tab", "up", "down", "left",
