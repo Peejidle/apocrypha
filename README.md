@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 6 of 8 (media). See [PLAN.md](PLAN.md).
+> **Status:** milestone 7 of 8 (reader toggle). See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -55,6 +55,7 @@ only for the session.
 | `T` | Tab list: `j`/`k` move, `enter` switch, `x` close, `1`–`9` jump, `esc` back |
 | `x` | Close tab (closing the last one leaves a blank tab, not a quit) |
 | `i` | Fill in a form (see [Forms](#forms)) |
+| `R` | Reader mode ⇄ full page (see [Reader mode](#reader-mode)) |
 | `I` | Inline images on / off (see [Images and video](#images-and-video)) |
 | `O` | Open the current page in your desktop web browser (`xdg-open`) |
 | `r` | Reload |
@@ -139,6 +140,17 @@ links like Wikipedia's `[12]` show only the hint, so you don't get `[12][57]`.
 Following a `mailto:` or other non-web link hands it to `xdg-open`, and a
 video link plays in mpv (see below).
 
+## Reader mode
+
+Pages open in **reader mode**: [go-readability] picks out the article and
+drops navigation, sidebars and footers. `R` switches to the **full page** and
+back. The setting applies to every tab. The page is converted again from the
+copy already loaded, so nothing is re-fetched, and you land at the top.
+
+Some pages have no article to extract, like search results, front pages and
+link lists. Reader mode then shows the whole page, and the status bar says
+`reader: full page`, so you know `R` won't change anything.
+
 ## Images and video
 
 Images show as `[img: alt text]` (or `[img]` without alt text). An image
@@ -171,7 +183,8 @@ window, detached from the terminal.
 ```
 
 From left: input mode, the URL (the target URL while loading), loading
-spinner or `ERR`, render mode, backend, tab count. The line below shows the
+spinner or `ERR`, render mode (`reader`, `full`, or `reader: full page` when there was no
+article to extract), backend, tab count. The line below shows the
 page title, the URL bar, or the last error. Errors never crash the browser.
 They show up here.
 

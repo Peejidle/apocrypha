@@ -104,7 +104,8 @@ func (m *Model) activate(i int) tea.Cmd {
 	m.vp.SetYOffset(m.tab.offset)
 
 	cmds := []tea.Cmd{m.windowTitle()}
-	if m.tab.contentWidth != m.vp.Width {
+	stale := m.tab.page != nil && m.tab.docOpts != m.renderOptions()
+	if m.tab.contentWidth != m.vp.Width || stale {
 		cmds = append(cmds, m.rerender(m.tab))
 	}
 	return tea.Batch(cmds...)

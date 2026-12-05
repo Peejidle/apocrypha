@@ -356,6 +356,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.ReaderMode):
+		return m, m.toggleReader()
 	case key.Matches(msg, k.Images):
 		return m, m.toggleGraphics()
 	case key.Matches(msg, k.External):
@@ -531,6 +533,7 @@ Press **o** to open a URL, or type words to search the web.
 | T | list tabs |
 | i | fill in a form |
 | O | open page in your web browser |
+| R | reader mode / full page |
 | I | inline images on/off (kitty, Ghostty) |
 | x | close tab |
 | r | reload |

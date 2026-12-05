@@ -48,7 +48,7 @@ func (m Model) statusBar() string {
 	}
 
 	right := state +
-		segStyle.Render(m.mode.String()) +
+		segStyle.Render(m.modeLabel()) +
 		segStyle.Render(m.backend.Name()) +
 		segStyle.Render(fmt.Sprintf("tab %d/%d", m.active+1, len(m.tabs)))
 

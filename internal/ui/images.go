@@ -271,11 +271,21 @@ func (m Model) handleDoc(msg docMsg) (tea.Model, tea.Cmd) {
 		m.setError(msg.err)
 		return m, nil
 	}
+	modeChanged := msg.opts.Mode != t.docOpts.Mode
 	t.doc, t.docOpts = msg.doc, msg.opts
 	t.content, t.contentWidth = msg.content, msg.width
 	if t == m.tab {
 		m.search = searchState{}
-		m.setContentKeepPosition(msg.content)
+		if modeChanged {
+			// Different text altogether: keeping the relative position
+			// would land somewhere arbitrary.
+			m.vp.SetContent(msg.content)
+			m.vp.GotoTop()
+		} else {
+			m.setContentKeepPosition(msg.content)
+		}
+	} else if modeChanged {
+		t.offset = 0
 	}
 	return m, m.fetchImages(t)
 }
