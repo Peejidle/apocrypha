@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 4 of 8 (search). See [PLAN.md](PLAN.md).
+> **Status:** milestone 5 of 8 (forms). See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -52,6 +52,7 @@ only for the session.
 | `gt` / `gT` | Next / previous tab (wraps around) |
 | `T` | Tab list: `j`/`k` move, `enter` switch, `x` close, `1`–`9` jump, `esc` back |
 | `x` | Close tab (closing the last one leaves a blank tab, not a quit) |
+| `i` | Fill in a form (see [Forms](#forms)) |
 | `r` | Reload |
 | `esc` | Stop loading; dismiss a message |
 | `q`, `ctrl-c` | Quit |
@@ -72,6 +73,40 @@ match and jumps to the first one below where you are. Lowercase queries
 ignore case, while a capital letter makes the match exact (vim's
 smartcase). A match that a line wrap splits in two is not found. The search
 clears when you navigate or switch tabs.
+
+## Forms
+
+`i` collects the page's forms. If there is more than one, pick one with
+`j`/`k` and `enter` (or its number). The form then opens in an editor:
+
+```
+  login  POST https://example.com/session
+
+  ▸ Username              alice
+    Password              •••••••
+    Remember me           [x]
+    Section               ‹ Guides ›
+                           Sign in    Sign in with SSO
+```
+
+`tab`/`↓` and `shift-tab`/`↑` move between fields. Text fields are ordinary
+text inputs, and passwords are masked. `space` ticks checkboxes and picks
+radio buttons, and `←`/`→` cycle a dropdown. `enter` submits from any field,
+as the first button would. On a button row, `enter` submits with that
+button. `esc` cancels.
+
+Hidden fields (such as CSRF tokens) are sent but not shown. File uploads
+aren't supported. The result loads as a new history entry.
+
+- **Chromium** fills the real page. It types into text fields, so pages
+  that watch keystrokes see genuine input, then clicks the chosen button or
+  submits the form. Fields that sit outside a `<form>`, as on many
+  script-driven login pages, are submitted by pressing Enter in the last
+  one. If the page handles the submit in script without navigating, the
+  updated page is captured once it settles.
+- **Lite** builds the request a browser would send (GET, urlencoded or
+  multipart POST) and keeps any cookie it sets for the session. Script-only
+  forms can't work without JavaScript.
 
 ## Tabs
 
@@ -165,7 +200,8 @@ The Markdown theme follows your terminal's background (dark or light). Set
 
 ```sh
 make build     # ./bin/apoc
-make test      # go vet + go test ./...
+make test      # go vet + go test ./... (starts headless Chromium for some tests)
+make test-short  # skip the Chromium tests
 make golden    # regenerate testdata/golden after an intended render change
 ```
 

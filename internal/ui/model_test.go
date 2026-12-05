@@ -60,6 +60,9 @@ func (f *fakeBackend) Navigate(_ context.Context, u string) (*browser.Page, erro
 		}
 		body = b.String()
 	}
+	if strings.HasPrefix(body, "<!DOCTYPE") {
+		return &browser.Page{URL: u, Title: "title of " + u, HTML: body}, nil // a whole fixture
+	}
 	return &browser.Page{URL: u, Title: "title of " + u, HTML: "<html><body>" + body + "</body></html>"}, nil
 }
 
@@ -83,6 +86,7 @@ func newTestModel(t *testing.T) (Model, *fakeBackend) {
 	// A blinking cursor schedules timers; tests don't need the animation.
 	m.urlbar.Cursor.SetMode(cursor.CursorStatic)
 	m.findbar.Cursor.SetMode(cursor.CursorStatic)
+	m.cursorMode = cursor.CursorStatic
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	return m, fb
 }

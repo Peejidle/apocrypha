@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -39,11 +40,13 @@ const footerHeight = 2
 type inputMode int
 
 const (
-	modeNormal  inputMode = iota // keys drive the browser
-	modeURLBar                   // keys go to the URL bar
-	modeHint                     // typing a link number after f / F
-	modeTabList                  // choosing from the tab list (T)
-	modeSearch                   // typing an in-page search (/)
+	modeNormal   inputMode = iota // keys drive the browser
+	modeURLBar                    // keys go to the URL bar
+	modeHint                      // typing a link number after f / F
+	modeTabList                   // choosing from the tab list (T)
+	modeSearch                    // typing an in-page search (/)
+	modeFormPick                  // choosing which form to fill (i)
+	modeForm                      // filling in a form
 )
 
 func (m inputMode) String() string {
@@ -56,6 +59,8 @@ func (m inputMode) String() string {
 		return "TABS"
 	case modeSearch:
 		return "SEARCH"
+	case modeFormPick, modeForm:
+		return "FORM"
 	}
 	return "NORMAL"
 }
@@ -95,6 +100,9 @@ type Model struct {
 	searchOrigin int         // scroll position when / was pressed
 	searchURL    string      // search engine template
 
+	formEd     formEditor  // the form being filled in (i)
+	cursorMode cursor.Mode // for text fields; tests make it static
+
 	vp      viewport.Model
 	urlbar  textinput.Model
 	findbar textinput.Model
@@ -119,15 +127,16 @@ func New(opts Options) Model {
 	fb.CharLimit = 256
 
 	m := Model{
-		backend:   opts.Backend,
-		renderer:  opts.Renderer,
-		keys:      defaultKeyMap(),
-		mode:      render.Reader,
-		urlbar:    ti,
-		findbar:   fb,
-		searchURL: opts.SearchURL,
-		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		startURL:  opts.StartURL,
+		backend:    opts.Backend,
+		renderer:   opts.Renderer,
+		keys:       defaultKeyMap(),
+		mode:       render.Reader,
+		urlbar:     ti,
+		findbar:    fb,
+		searchURL:  opts.SearchURL,
+		cursorMode: cursor.CursorBlink,
+		spinner:    spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		startURL:   opts.StartURL,
 	}
 	m.tabs = []*tab{m.newTab()}
 	m.tab = m.tabs[0]
@@ -185,6 +194,10 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		m.urlbar, c = m.urlbar.Update(msg)
 	case modeSearch:
 		m.findbar, c = m.findbar.Update(msg)
+	case modeForm:
+		if r := &m.formEd.rows[m.formEd.cursor]; isTextRow(*r) {
+			r.input, c = r.input.Update(msg)
+		}
 	}
 	return m, c
 }
@@ -226,6 +239,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleURLBarKey(msg)
 	case modeSearch:
 		return m.handleSearchKey(msg)
+	case modeForm:
+		// Text fields take whole bursts (and pastes) as typed text.
+		return m.handleFormKey(msg)
 	}
 
 	// Keys that arrive in the same read (fast typing, a slow link) come as
@@ -236,7 +252,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cur := m
 		var cmds []tea.Cmd
 		for i, r := range msg.Runes {
-			if cur.input == modeURLBar || cur.input == modeSearch {
+			if cur.input == modeURLBar || cur.input == modeSearch || cur.input == modeForm {
 				// An "o" or "/" earlier in the burst opened a prompt: the
 				// rest is what the user typed into it.
 				rest := tea.KeyMsg{Type: tea.KeyRunes, Runes: msg.Runes[i:]}
@@ -255,6 +271,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleHintKey(msg)
 	case modeTabList:
 		return m.handleTabListKey(msg)
+	case modeFormPick:
+		return m.handleFormPickKey(msg)
 	}
 	return m.handleNormalKey(msg)
 }
@@ -295,6 +313,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.FillForm):
+		return m, m.openForms()
 	case key.Matches(msg, k.CloseTab):
 		return m, m.closeTab(m.active)
 	case key.Matches(msg, k.TabList):
@@ -425,9 +445,14 @@ func (m Model) View() string {
 	if bar := m.tabBar(); bar != "" {
 		b.WriteString(bar + "\n")
 	}
-	if m.input == modeTabList {
+	switch m.input {
+	case modeTabList:
 		b.WriteString(m.tabListView())
-	} else {
+	case modeFormPick:
+		b.WriteString(m.formPickView())
+	case modeForm:
+		b.WriteString(m.formView())
+	default:
 		b.WriteString(m.vp.View())
 	}
 	b.WriteString("\n" + m.statusBar() + "\n" + m.bottomLine())
@@ -453,6 +478,7 @@ Press **o** to open a URL, or type words to search the web.
 | H / L | back / forward |
 | gt / gT | next / previous tab |
 | T | list tabs |
+| i | fill in a form |
 | x | close tab |
 | r | reload |
 | esc | stop loading |

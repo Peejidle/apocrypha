@@ -81,7 +81,18 @@ func (m *Model) navigate(t *tab, raw string, kind navKind) tea.Cmd {
 		m.setError(err)
 		return nil
 	}
+	sess := t.sess
+	return m.load(t, target, kind, func(ctx context.Context) (*browser.Page, error) {
+		return sess.Navigate(ctx, target)
+	})
+}
 
+// load runs fetch, which produces a page in tab t (a navigation or a form
+// submission), then extracts and renders it in the background. label is
+// shown in the status bar while it runs. Anything already in flight in t is
+// cancelled first.
+func (m *Model) load(t *tab, label string, kind navKind, fetch func(context.Context) (*browser.Page, error)) tea.Cmd {
+	target := label
 	if t.cancel != nil {
 		t.cancel()
 	}
@@ -105,7 +116,7 @@ func (m *Model) navigate(t *tab, raw string, kind navKind) tea.Cmd {
 		m.clearMessage()
 	}
 
-	sess, renderer, mode, width := t.sess, m.renderer, m.mode, m.vp.Width
+	renderer, mode, width := m.renderer, m.mode, m.vp.Width
 	load := func() (msg tea.Msg) {
 		defer cancel()
 		defer func() {
@@ -114,7 +125,7 @@ func (m *Model) navigate(t *tab, raw string, kind navKind) tea.Cmd {
 			}
 		}()
 
-		page, err := sess.Navigate(ctx, target)
+		page, err := fetch(ctx)
 		if err != nil {
 			// Backends report cancellation in their own words; normalise
 			// it so Update can tell "stopped" from a real failure.
