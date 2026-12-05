@@ -15,7 +15,7 @@ Requirements: Go 1.25+, and Chromium for the default backend.
 
 ```sh
 sudo pacman -S go chromium
-git clone <this repo> apocrypha && cd apocrypha
+git clone https://github.com/Peejidle/apocrypha && cd apocrypha
 make install          # → ~/.local/bin/apoc
 # or: sudo make install PREFIX=/usr/local
 ```

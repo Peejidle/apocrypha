@@ -1,4 +1,4 @@
-module github.com/peteru/apocrypha
+module github.com/Peejidle/apocrypha
 
 go 1.25.0
 

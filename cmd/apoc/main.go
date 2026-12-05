@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
 
-	"github.com/peteru/apocrypha/internal/browser"
-	"github.com/peteru/apocrypha/internal/render"
-	"github.com/peteru/apocrypha/internal/ui"
+	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/render"
+	"github.com/Peejidle/apocrypha/internal/ui"
 )
 
 // version is overridden at build time by the Makefile via -ldflags.

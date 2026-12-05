@@ -19,8 +19,8 @@ import (
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/peteru/apocrypha/internal/browser"
-	"github.com/peteru/apocrypha/internal/render"
+	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/render"
 )
 
 // navTimeout bounds a whole navigation, from request to rendered text.

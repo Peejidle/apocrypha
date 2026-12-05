@@ -12,8 +12,8 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/peteru/apocrypha/internal/browser"
-	"github.com/peteru/apocrypha/internal/render"
+	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/render"
 )
 
 // fakeBackend serves canned pages keyed by URL.
