@@ -29,6 +29,9 @@ pkgver() {
 prepare() {
   cd "$_pkgname"
   export GOPATH="$srcdir/gopath"
+  # Go makes its module cache read-only; -modcacherw keeps it removable so
+  # makepkg -C (and a plain rm -rf src) can clean up.
+  export GOFLAGS='-modcacherw'
   go mod download -x
 }
 
@@ -43,6 +46,7 @@ build() {
 check() {
   cd "$_pkgname"
   export GOPATH="$srcdir/gopath"
+  export GOFLAGS='-modcacherw'
   go test -short ./...
 }
 
