@@ -1,0 +1,228 @@
+package render
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// update rewrites the golden files: go test ./internal/render -update
+var update = flag.Bool("update", false, "rewrite golden files in testdata/golden")
+
+const fixtureDir = "../../testdata"
+
+func readFixture(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(fixtureDir, name))
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+	return string(b)
+}
+
+func TestToMarkdown(t *testing.T) {
+	const base = "https://example.com/blog/post"
+
+	tests := []struct {
+		name          string
+		fixture       string
+		pageURL       string
+		mode          Mode
+		wantExtracted bool
+		wantTitle     string
+		contains      []string
+		excludes      []string
+	}{
+		{
+			name:          "article reader keeps the story and drops the chrome",
+			fixture:       "article.html",
+			pageURL:       base,
+			mode:          Reader,
+			wantExtracted: true,
+			wantTitle:     "The Lighthouse Keepers of Skerryvore",
+			contains: []string{
+				"# The Lighthouse Keepers of Skerryvore",
+				"## Life on the rock",
+				"[Fresnel lens](https://example.com/glossary/fresnel)",
+				"- Trim the wicks at sunset",
+				"> The sea was our only neighbour",
+			},
+			excludes: []string{"Subscribe now", "Ten weird tricks", "Privacy policy", "trackingPixel", "font-family"},
+		},
+		{
+			name:     "article full keeps nav and footer but never scripts or styles",
+			fixture:  "article.html",
+			pageURL:  base,
+			mode:     Full,
+			contains: []string{"Subscribe now", "Ten weird tricks", "# The Lighthouse Keepers", "Privacy policy"},
+			excludes: []string{"trackingPixel", "font-family"},
+		},
+		{
+			name:          "relative links resolve against the page URL",
+			fixture:       "links.html",
+			pageURL:       base,
+			mode:          Reader,
+			wantExtracted: true,
+			wantTitle:     "Link Directory",
+			contains: []string{
+				"[introduction](https://example.com/docs/intro)",
+				"[guide](https://example.com/blog/guide.html)",
+				"[external FAQ](https://other.example.net/faq)",
+				"[the team](mailto:hello@example.com)",
+			},
+		},
+		{
+			name:     "without a page URL links stay relative",
+			fixture:  "links.html",
+			pageURL:  "",
+			mode:     Full,
+			contains: []string{"[introduction](/docs/intro)", "[guide](guide.html)"},
+		},
+		{
+			name:    "structure: tables, code, ordered lists, emphasis",
+			fixture: "structure.html",
+			pageURL: base,
+			mode:    Full,
+			contains: []string{
+				"# Release notes",
+				"**2.4**",
+				"*incremental*",
+				"```\napoc --lite https://example.com\n```",
+				"| Flag",
+				"| --lite",
+				"1. First step",
+				"2. Second step",
+			},
+			excludes: []string{"injected", "Please enable JavaScript"},
+		},
+		{
+			name:          "tiny page still renders its text",
+			fixture:       "stub.html",
+			pageURL:       base,
+			mode:          Reader,
+			wantExtracted: true,
+			wantTitle:     "Status",
+			contains:      []string{"All systems operational", "[History](https://status.example.org/history)"},
+		},
+		{
+			name:    "empty document falls back without error",
+			fixture: "empty.html",
+			pageURL: base,
+			mode:    Reader,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			doc, err := ToMarkdown(readFixture(t, tt.fixture), tt.pageURL, tt.mode)
+			if err != nil {
+				t.Fatalf("ToMarkdown: %v", err)
+			}
+			if doc.Extracted != tt.wantExtracted {
+				t.Errorf("Extracted = %v, want %v", doc.Extracted, tt.wantExtracted)
+			}
+			if doc.Title != tt.wantTitle {
+				t.Errorf("Title = %q, want %q", doc.Title, tt.wantTitle)
+			}
+			for _, s := range tt.contains {
+				if !strings.Contains(doc.Markdown, s) {
+					t.Errorf("markdown missing %q", s)
+				}
+			}
+			for _, s := range tt.excludes {
+				if strings.Contains(doc.Markdown, s) {
+					t.Errorf("markdown should not contain %q", s)
+				}
+			}
+			if strings.Contains(doc.Markdown, "\n\n\n") {
+				t.Error("markdown contains a run of blank lines")
+			}
+			if t.Failed() {
+				t.Logf("markdown:\n%s", doc.Markdown)
+			}
+		})
+	}
+}
+
+// TestGolden pins the exact Markdown for each fixture in both modes, so any
+// change in extraction or conversion shows up as a reviewable diff.
+func TestGolden(t *testing.T) {
+	fixtures, err := filepath.Glob(filepath.Join(fixtureDir, "*.html"))
+	if err != nil || len(fixtures) == 0 {
+		t.Fatalf("no fixtures found: %v", err)
+	}
+	for _, path := range fixtures {
+		for _, mode := range []Mode{Reader, Full} {
+			name := strings.TrimSuffix(filepath.Base(path), ".html") + "." + mode.String()
+			t.Run(name, func(t *testing.T) {
+				doc, err := ToMarkdown(readFixture(t, filepath.Base(path)), "https://example.com/blog/post", mode)
+				if err != nil {
+					t.Fatal(err)
+				}
+				golden := filepath.Join(fixtureDir, "golden", name+".md")
+				if *update {
+					if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(golden, []byte(doc.Markdown), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				want, err := os.ReadFile(golden)
+				if err != nil {
+					t.Fatalf("missing golden file (run with -update): %v", err)
+				}
+				if doc.Markdown != string(want) {
+					t.Errorf("markdown differs from %s\n--- got ---\n%s\n--- want ---\n%s", golden, doc.Markdown, want)
+				}
+			})
+		}
+	}
+}
+
+func TestRender(t *testing.T) {
+	article, err := ToMarkdown(readFixture(t, "article.html"), "https://example.com/", Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		markdown string
+		width    int
+		contains []string
+	}{
+		{name: "article at 80 cols", markdown: article.Markdown, width: 80, contains: []string{"Life on the rock", "Trim the wicks"}},
+		{name: "article at 40 cols", markdown: article.Markdown, width: 40, contains: []string{"Skerryvore"}},
+		{name: "silly width is clamped", markdown: article.Markdown, width: 3, contains: []string{"Skerryvore"}},
+		{name: "empty markdown", markdown: "", width: 80},
+	}
+
+	r := NewRenderer("notty")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := r.Render(tt.markdown, tt.width)
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			limit := max(tt.width, 20)
+			for i, line := range strings.Split(out, "\n") {
+				// Long URLs can't be broken, so allow lines that are a
+				// single unbreakable token.
+				if w := ansi.StringWidth(line); w > limit && strings.Contains(strings.TrimSpace(line), " ") {
+					t.Errorf("line %d is %d cols wide (limit %d): %q", i, w, limit, line)
+				}
+			}
+			for _, s := range tt.contains {
+				if !strings.Contains(out, s) {
+					t.Errorf("output missing %q", s)
+				}
+			}
+		})
+	}
+}
