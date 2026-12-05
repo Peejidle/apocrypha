@@ -92,6 +92,9 @@ type Options struct {
 	// SearchURL is the search engine template for bare words typed in the
 	// URL bar, with %s for the query. Empty means DuckDuckGo HTML.
 	SearchURL string
+	// Shortcuts are search shortcuts ("pkg slices"): first word → URL
+	// template. See browser.Resolver.
+	Shortcuts map[string]string
 	// Keys overrides keybinds by action name (from the config file).
 	Keys map[string][]string
 	// Bookmarks is the bookmark store; nil disables b and B.
@@ -133,9 +136,9 @@ type Model struct {
 	hintNewTab   bool   // hint mode was entered with F
 	tabCursor    int    // highlighted row in the tab list
 
-	search       searchState // active in-page search, if any
-	searchOrigin int         // scroll position when / was pressed
-	searchURL    string      // search engine template
+	search       searchState      // active in-page search, if any
+	searchOrigin int              // scroll position when / was pressed
+	resolver     browser.Resolver // URL-bar input → URL
 
 	launcher      media.Launcher
 	bookmarks     *config.Bookmarks
@@ -188,7 +191,7 @@ func New(opts Options) Model {
 		mode:          render.Reader,
 		urlbar:        ti,
 		findbar:       fb,
-		searchURL:     opts.SearchURL,
+		resolver:      browser.Resolver{SearchURL: opts.SearchURL, Shortcuts: opts.Shortcuts},
 		cursorMode:    cursor.CursorBlink,
 		launcher:      opts.Launcher,
 		graphicsOK:    opts.Graphics,
@@ -318,7 +321,7 @@ func (m Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 
 	cmds := []tea.Cmd{m.rerender(m.tab)}
 	if m.startURL != "" {
-		if target, err := browser.ResolveInput(m.startURL, m.searchURL); err != nil {
+		if target, err := m.resolver.Resolve(m.startURL); err != nil {
 			m.setError(err)
 		} else {
 			cmds = append(cmds, m.open(target, false))
@@ -517,7 +520,7 @@ func (m Model) handleURLBarKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		m.input = modeNormal
 		m.urlbar.Blur()
-		target, err := browser.ResolveInput(m.urlbar.Value(), m.searchURL)
+		target, err := m.resolver.Resolve(m.urlbar.Value())
 		if err != nil {
 			m.setError(err)
 			return m, nil

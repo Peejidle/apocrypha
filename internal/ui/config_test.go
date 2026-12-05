@@ -288,3 +288,14 @@ func TestPromptOnStart(t *testing.T) {
 		t.Errorf("resize reopened the URL bar")
 	}
 }
+
+func TestSearchShortcuts(t *testing.T) {
+	m, fb := newTestModelWith(t, func(o *Options) {
+		o.Shortcuts = map[string]string{"pkg": "https://pkg.go.dev/search?q=%s"}
+	})
+	m = open(t, m, "pkg slices")
+	if len(fb.calls) != 1 || fb.calls[0] != "https://pkg.go.dev/search?q=slices" {
+		t.Errorf("calls = %v", fb.calls)
+	}
+	_ = m
+}

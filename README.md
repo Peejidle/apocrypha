@@ -185,6 +185,34 @@ links like Wikipedia's `[12]` show only the hint, so you don't get `[12][57]`.
 Following a `mailto:` or other non-web link hands it to `xdg-open`, and a
 video link plays in mpv (see below).
 
+## Search shortcuts
+
+Start a search with a shortcut word to search one site directly:
+
+| Type | Searches |
+| --- | --- |
+| `pkg slices` | Go packages (pkg.go.dev) |
+| `mdn fetch` | MDN web docs |
+| `rs serde` | Rust crates (docs.rs) |
+| `py pathlib` | Python docs |
+| `arch hyprland` | Arch wiki |
+| `wiki lighthouse` | Wikipedia |
+| `gh bubbletea` | GitHub repositories |
+| `so go generics` | Stack Overflow |
+
+They work in the URL bar and on the command line (`apoc pkg slices`). MDN
+and Stack Overflow go through DuckDuckGo, restricted to the site: their own
+search pages build results in script (MDN) or show headless browsers a
+captcha (Stack Overflow). Add your own, or change or remove these, under
+`[shortcuts]` in the [config](#configuration):
+
+```toml
+[shortcuts]
+godoc = "https://go.dev/search?q=%s"   # %s is where your words go
+home  = "https://github.com/me"        # no %s: an alias, typed on its own
+so    = ""                             # remove a built-in
+```
+
 ## Copying
 
 `c` copies a code block to the clipboard. If only one code box is on screen,
@@ -207,8 +235,10 @@ back. The setting applies to every tab. The page is converted again from the
 copy already loaded, so nothing is re-fetched, and you land at the top.
 
 Some pages have no article to extract, like search results, front pages and
-link lists. Reader mode then shows the whole page, and the status bar says
-`reader: full page`, so you know `R` won't change anything.
+link lists. Reader mode then shows the page's main area (its `<main>`
+element), skipping the site's navigation, and the status bar says
+`reader: main area`. If the page doesn't mark a main area, you get the whole
+page, and the status bar says `reader: full page`.
 
 ## Images and video
 
@@ -323,8 +353,8 @@ file when you add or delete a bookmark, so comments you add will be lost.
 ```
 
 From left: input mode, the URL (the target URL while loading), loading
-spinner or `ERR`, render mode (`reader`, `full`, or `reader: full page` when there was no
-article to extract), backend, tab count. The line below shows the
+spinner or `ERR`, render mode (`reader`, `full`, or `reader: main area` / `reader: full page`
+when there was no article to extract), backend, tab count. The line below shows the
 page title, the URL bar, or the last error. Errors never crash the browser.
 They show up here.
 

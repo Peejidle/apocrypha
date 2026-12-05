@@ -27,6 +27,7 @@ import (
 	"github.com/charmbracelet/glamour/ansi"
 	readability "github.com/go-shiori/go-readability"
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // Mode selects how much of the page is rendered.
@@ -65,6 +66,9 @@ type Document struct {
 	// Extracted reports whether reader extraction succeeded. It is false in
 	// Full mode and when Reader mode fell back to the whole body.
 	Extracted bool
+	// MainArea reports that, with no article to extract, reader mode
+	// showed the page's <main> area rather than the whole page.
+	MainArea bool
 }
 
 // Options control conversion.
@@ -86,6 +90,11 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 			content = art.Content
 			doc.Title = strings.TrimSpace(art.Title)
 			doc.Extracted = true
+		} else if main := mainArea(rawHTML); main != "" {
+			// No article (search results, listings), but the page marks
+			// its main area: that still skips the site's navigation.
+			content = main
+			doc.MainArea = true
 		}
 	}
 
@@ -354,4 +363,36 @@ func indent(s, prefix string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// mainArea returns the HTML of the page's main content area (<main>, or an
+// element with role="main"), or "" if there is none worth using.
+func mainArea(rawHTML string) string {
+	root, err := html.Parse(strings.NewReader(rawHTML))
+	if err != nil {
+		return ""
+	}
+	var main *html.Node
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if main != nil {
+			return
+		}
+		if n.Type == html.ElementNode && (n.DataAtom == atom.Main || attr(n, "role") == "main") {
+			main = n
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	if main == nil || len(strings.Fields(textContent(main))) < 20 {
+		return ""
+	}
+	var b strings.Builder
+	if err := html.Render(&b, main); err != nil {
+		return ""
+	}
+	return b.String()
 }

@@ -418,3 +418,26 @@ func TestCitationPattern(t *testing.T) {
 		}
 	}
 }
+
+func TestMainArea(t *testing.T) {
+	nav := strings.Repeat("<a href='/n'>Navigation link</a> ", 40)
+	words := strings.Repeat("result text ", 20)
+	tests := []struct {
+		name, body string
+		want       bool
+	}{
+		{"main element", "<nav>" + nav + "</nav><main>" + words + "</main>", true},
+		{"role=main", "<nav>" + nav + "</nav><div role='main'>" + words + "</div>", true},
+		{"too short", "<nav>" + nav + "</nav><main>tiny</main>", false},
+		{"none", "<nav>" + nav + "</nav><div>" + words + "</div>", false},
+	}
+	for _, tt := range tests {
+		got := mainArea("<html><body>" + tt.body + "</body></html>")
+		if (got != "") != tt.want {
+			t.Errorf("%s: got %q", tt.name, got)
+		}
+		if got != "" && strings.Contains(got, "Navigation") {
+			t.Errorf("%s: navigation leaked", tt.name)
+		}
+	}
+}

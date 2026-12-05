@@ -25,6 +25,9 @@ type Config struct {
 	// Images turns inline images on or off at startup in terminals that
 	// support them. Unset means on.
 	Images *bool `toml:"images"`
+	// Shortcuts add to or override the built-in search shortcuts: a word
+	// and a URL with %s for the rest of what was typed. "" removes one.
+	Shortcuts map[string]string `toml:"shortcuts"`
 	// Style controls how pages look.
 	Style Style `toml:"style"`
 	// Keys overrides normal-mode keybinds: action name → keys. Actions not

@@ -73,6 +73,10 @@ func run() error {
 	if err != nil {
 		warnings = append(warnings, err)
 	}
+	shortcuts, err := browser.MergeShortcuts(cfg.Shortcuts)
+	if err != nil {
+		warnings = append(warnings, err)
+	}
 	renderer, err := newRenderer(cfg.Style)
 	if err != nil {
 		warnings = append(warnings, err)
@@ -100,6 +104,7 @@ func run() error {
 		// Nothing to open: start in the URL bar, ready to type.
 		PromptOnStart: start == "",
 		SearchURL:     cfg.SearchEngine,
+		Shortcuts:     shortcuts,
 		Keys:          keys,
 		Bookmarks:     bookmarks,
 		Warning:       errors.Join(warnings...),

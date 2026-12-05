@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -110,6 +111,9 @@ func (m Model) helpView(width, height int) string {
 		helpDim.Render("forms             tab/shift-tab move · space toggle · enter submit"),
 		helpDim.Render("typing (o / )     enter accept · esc cancel"),
 	}
+	if names := m.shortcutNames(); names != "" {
+		other = append(other, helpDim.Render("shortcuts (o)     "+names+"  e.g. pkg slices"))
+	}
 	body := append([]string{helpTitle.Render("Keys"), ""}, lines...)
 	body = append(body, other...)
 	body = append(body, "", helpDim.Render("any key closes"))
@@ -151,4 +155,14 @@ func overlay(base, box string, width int) string {
 		baseLines[row] = left + "\x1b[0m" + bl + "\x1b[0m" + right
 	}
 	return strings.Join(baseLines, "\n")
+}
+
+// shortcutNames lists the search shortcuts, alphabetically.
+func (m Model) shortcutNames() string {
+	names := make([]string, 0, len(m.resolver.Shortcuts))
+	for n := range m.resolver.Shortcuts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return strings.Join(names, " ")
 }

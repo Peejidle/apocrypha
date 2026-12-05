@@ -30,6 +30,9 @@ func (m Model) modeLabel() string {
 	t := m.tab
 	if m.mode == render.Reader && t.page != nil && !t.loading &&
 		t.docOpts.Mode == render.Reader && !t.doc.Extracted {
+		if t.doc.MainArea {
+			return "reader: main area"
+		}
 		return "reader: full page"
 	}
 	return m.mode.String()
