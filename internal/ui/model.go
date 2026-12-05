@@ -79,8 +79,12 @@ func (m inputMode) String() string {
 type Options struct {
 	Backend  browser.Backend
 	Renderer *render.Renderer
-	// StartURL, if set, is opened as soon as the terminal size is known.
+	// StartURL, if set, is opened as soon as the terminal size is known. It
+	// is resolved like URL-bar input: a URL, or words to search for.
 	StartURL string
+	// PromptOnStart opens the URL bar at startup when there is no StartURL,
+	// so you can type straight away.
+	PromptOnStart bool
 	// SearchURL is the search engine template for bare words typed in the
 	// URL bar, with %s for the query. Empty means DuckDuckGo HTML.
 	SearchURL string
@@ -127,11 +131,12 @@ type Model struct {
 	searchOrigin int         // scroll position when / was pressed
 	searchURL    string      // search engine template
 
-	launcher   media.Launcher
-	bookmarks  *config.Bookmarks
-	bmCursor   int       // highlighted row in the bookmark list
-	helpReturn inputMode // the mode the ? popup was opened from
-	warning    error     // startup warning, kept until the first page starts loading
+	launcher      media.Launcher
+	bookmarks     *config.Bookmarks
+	bmCursor      int       // highlighted row in the bookmark list
+	helpReturn    inputMode // the mode the ? popup was opened from
+	promptOnStart bool      // open the URL bar on the first resize
+	warning       error     // startup warning, kept until the first page starts loading
 
 	// Inline images (see images.go).
 	graphicsOK   bool // the terminal can show them
@@ -169,21 +174,22 @@ func New(opts Options) Model {
 	fb.CharLimit = 256
 
 	m := Model{
-		backend:      opts.Backend,
-		renderer:     opts.Renderer,
-		keys:         defaultKeyMap(),
-		mode:         render.Reader,
-		urlbar:       ti,
-		findbar:      fb,
-		searchURL:    opts.SearchURL,
-		cursorMode:   cursor.CursorBlink,
-		launcher:     opts.Launcher,
-		graphicsOK:   opts.Graphics,
-		graphics:     opts.Graphics && !opts.NoImages,
-		imageFetch:   opts.ImageFetch,
-		usedImageIDs: map[uint32]bool{},
-		spinner:      spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		startURL:     opts.StartURL,
+		backend:       opts.Backend,
+		renderer:      opts.Renderer,
+		keys:          defaultKeyMap(),
+		mode:          render.Reader,
+		urlbar:        ti,
+		findbar:       fb,
+		searchURL:     opts.SearchURL,
+		cursorMode:    cursor.CursorBlink,
+		launcher:      opts.Launcher,
+		graphicsOK:    opts.Graphics,
+		graphics:      opts.Graphics && !opts.NoImages,
+		imageFetch:    opts.ImageFetch,
+		usedImageIDs:  map[uint32]bool{},
+		spinner:       spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		startURL:      opts.StartURL,
+		promptOnStart: opts.PromptOnStart,
 	}
 	m.bookmarks = opts.Bookmarks
 	warnings := []error{opts.Warning}
@@ -300,12 +306,19 @@ func (m Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 
 	cmds := []tea.Cmd{m.rerender(m.tab)}
 	if m.startURL != "" {
-		cmds = append(cmds, m.navigate(m.tab, m.startURL, navPush))
-		m.startURL = ""
-		if err := m.warning; err != nil {
-			m.setError(err) // starting the load cleared it; show it again
+		if target, err := browser.ResolveInput(m.startURL, m.searchURL); err != nil {
+			m.setError(err)
+		} else {
+			cmds = append(cmds, m.open(target, false))
+			if err := m.warning; err != nil {
+				m.setError(err) // starting the load cleared it; show it again
+			}
 		}
+		m.startURL = ""
+	} else if m.promptOnStart {
+		cmds = append(cmds, m.openURLBar(false))
 	}
+	m.promptOnStart = false
 	m.warning = nil
 	return m, tea.Batch(cmds...)
 }

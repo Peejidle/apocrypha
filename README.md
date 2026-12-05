@@ -27,16 +27,51 @@ Make sure `~/.local/bin` is on your `$PATH`.
 ## Usage
 
 ```sh
-apoc                              # welcome page; press o to open a URL
-apoc https://en.wikipedia.org     # open a page straight away
+apoc                              # opens with the URL bar ready: type a URL or a search
+apoc go slices sort               # search straight away (DuckDuckGo by default)
+apoc pkg.go.dev/slices            # or open a page straight away
 apoc --lite example.com           # no Chromium, no JavaScript: plain HTTP
 apoc --config ~/alt.toml          # a different config file
-apoc --dump-theme dark > my.json  # a theme to start customizing from
+apoc --dump-theme terminal > my.json  # a theme to start customizing from
 ```
+
+Everything after the flags is joined into one URL or search, just as if you
+had typed it into the URL bar (`o`), so put the flags first. Quotes aren't
+needed: `apoc go slices sort` searches for "go slices sort". If a
+`start_page` is set in the [config](#configuration), plain `apoc` opens that
+instead of the URL bar. `esc` leaves the URL bar for the welcome page and its
+list of keys.
 
 `--lite` starts instantly and uses almost no memory, but sites that build
 their content with JavaScript will come out empty. Lite-mode cookies last
 only for the session.
+
+### A quick-reference popup
+
+Apocrypha suits quick lookups while you code. Pop it up over your editor,
+search, read, press `q`, and you're back. No tabs pile up and there's no
+feed to wander into. On Hyprland (Lua config), open it in a floating
+terminal window with a keybind:
+
+```lua
+-- binds.lua
+hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("ghostty --class=apoc.popup -e apoc"))
+
+-- rules.lua
+hl.window_rule({
+    name = "apoc-float",
+    match = { class = "^(apoc\\.popup)$" },
+    float = true,
+    center = true,
+    size = "1300 900",
+})
+```
+
+The `--class` flag gives the window its own class, so the rule only applies
+to this terminal and not your other Ghostty windows. kitty's equivalent is
+`kitty --class apoc.popup apoc`, and foot's is `foot --app-id apoc.popup apoc`.
+Make the window about 100 columns wide, since that's where text wraps by
+default (`max_width`).
 
 ## Keybinds
 

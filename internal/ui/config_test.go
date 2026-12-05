@@ -253,3 +253,38 @@ func TestHelpFollowsRebinds(t *testing.T) {
 		t.Errorf("F1 help:\n%s", m.View())
 	}
 }
+
+func TestStartWithSearchWords(t *testing.T) {
+	m, fb := newTestModelWith(t, func(o *Options) { o.StartURL = "go slices sort" })
+	want := "https://html.duckduckgo.com/html/?q=go+slices+sort"
+	if len(fb.calls) != 1 || fb.calls[0] != want {
+		t.Errorf("calls = %v, want %s", fb.calls, want)
+	}
+	if m.input != modeNormal {
+		t.Errorf("mode %v", m.input)
+	}
+}
+
+func TestStartWithURL(t *testing.T) {
+	_, fb := newTestModelWith(t, func(o *Options) { o.StartURL = "pkg.go.dev/slices" })
+	if len(fb.calls) != 1 || fb.calls[0] != "https://pkg.go.dev/slices" {
+		t.Errorf("calls = %v", fb.calls)
+	}
+}
+
+func TestPromptOnStart(t *testing.T) {
+	m, fb := newTestModelWith(t, func(o *Options) { o.PromptOnStart = true })
+	if m.input != modeURLBar {
+		t.Fatalf("mode %v, want the URL bar", m.input)
+	}
+	m = send(t, m, keys("go generics"))
+	m = send(t, m, enter)
+	if len(fb.calls) != 1 || !strings.Contains(fb.calls[0], "q=go+generics") {
+		t.Errorf("calls = %v", fb.calls)
+	}
+	// Only on startup: a later resize doesn't reopen it.
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	if m.input != modeNormal {
+		t.Errorf("resize reopened the URL bar")
+	}
+}

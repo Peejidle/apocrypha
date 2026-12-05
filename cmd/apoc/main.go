@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	apoc [--lite] [--config FILE] [URL]
+//	apoc [--lite] [--config FILE] [URL | search words...]
 //
 // Settings are read from ~/.config/apocrypha/config.toml; see
 // config.example.toml in the source tree.
@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"golang.org/x/term"
@@ -40,7 +41,7 @@ func run() error {
 	configPath := flag.String("config", "", "config file (default ~/.config/apocrypha/config.toml)")
 	dumpTheme := flag.String("dump-theme", "", "print a built-in theme as JSON (a starting point for a custom theme) and exit")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: apoc [--lite] [--config FILE] [URL]\n\n")
+		fmt.Fprintf(os.Stderr, "usage: apoc [--lite] [--config FILE] [URL | search words...]\n\nFlags go before the URL or words.\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -56,10 +57,6 @@ func run() error {
 		}
 		fmt.Println(string(data))
 		return nil
-	}
-	if flag.NArg() > 1 {
-		flag.Usage()
-		os.Exit(2)
 	}
 	if !term.IsTerminal(int(os.Stdout.Fd())) {
 		return fmt.Errorf("stdout is not a terminal")
@@ -87,7 +84,8 @@ func run() error {
 	}
 	defer backend.Close()
 
-	start := flag.Arg(0)
+	// Everything after the flags is one URL or a search: apoc go slices sort
+	start := strings.Join(flag.Args(), " ")
 	if start == "" {
 		start = cfg.StartPage
 	}
@@ -96,15 +94,17 @@ func run() error {
 		keys[action] = k
 	}
 	model := ui.New(ui.Options{
-		Backend:   backend,
-		Renderer:  renderer,
-		StartURL:  start,
-		SearchURL: cfg.SearchEngine,
-		Keys:      keys,
-		Bookmarks: bookmarks,
-		Warning:   errors.Join(warnings...),
-		Graphics:  media.Supported(),
-		NoImages:  cfg.Images != nil && !*cfg.Images,
+		Backend:  backend,
+		Renderer: renderer,
+		StartURL: start,
+		// Nothing to open: start in the URL bar, ready to type.
+		PromptOnStart: start == "",
+		SearchURL:     cfg.SearchEngine,
+		Keys:          keys,
+		Bookmarks:     bookmarks,
+		Warning:       errors.Join(warnings...),
+		Graphics:      media.Supported(),
+		NoImages:      cfg.Images != nil && !*cfg.Images,
 	})
 
 	final, err := tea.NewProgram(model, tea.WithAltScreen()).Run()
