@@ -1,0 +1,55 @@
+# Maintainer: Peejidle <https://github.com/Peejidle>
+pkgname=apocrypha-git
+_pkgname=apocrypha
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc='A distraction-free terminal web browser for reading docs: headless Chromium rendered as Markdown'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Peejidle/apocrypha'
+license=('MIT')
+depends=('chromium' 'glibc')
+makedepends=('git' 'go')
+optdepends=(
+  'mpv: play videos'
+  'yt-dlp: play YouTube and other site videos in mpv'
+  'xdg-utils: open links in your usual browser'
+  'wl-clipboard: copy on Wayland'
+  'xclip: copy on X11'
+)
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+source=("$_pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_pkgname"
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$_pkgname"
+  export GOPATH="$srcdir/gopath"
+  go mod download -x
+}
+
+build() {
+  cd "$_pkgname"
+  export GOPATH="$srcdir/gopath"
+  export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
+  export GOFLAGS='-buildmode=pie -trimpath -mod=readonly -modcacherw'
+  go build -ldflags "-linkmode=external -X main.version=$pkgver" -o apoc ./cmd/apoc
+}
+
+check() {
+  cd "$_pkgname"
+  export GOPATH="$srcdir/gopath"
+  go test -short ./...
+}
+
+package() {
+  cd "$_pkgname"
+  install -Dm755 apoc "$pkgdir/usr/bin/apoc"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$_pkgname/README.md"
+  install -Dm644 config.example.toml "$pkgdir/usr/share/doc/$_pkgname/config.example.toml"
+}

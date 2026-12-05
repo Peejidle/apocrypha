@@ -1,3 +1,9 @@
 /bin/
 *.test
 *.out
+
+# makepkg output
+/packaging/aur/*/src/
+/packaging/aur/*/pkg/
+/packaging/aur/*/apocrypha/
+/packaging/aur/*/*.pkg.tar.*

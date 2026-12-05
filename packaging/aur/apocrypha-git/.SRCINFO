@@ -1,0 +1,23 @@
+pkgbase = apocrypha-git
+	pkgdesc = A distraction-free terminal web browser for reading docs: headless Chromium rendered as Markdown
+	pkgver = r0.0000000
+	pkgrel = 1
+	url = https://github.com/Peejidle/apocrypha
+	arch = x86_64
+	arch = aarch64
+	license = MIT
+	makedepends = git
+	makedepends = go
+	depends = chromium
+	depends = glibc
+	optdepends = mpv: play videos
+	optdepends = yt-dlp: play YouTube and other site videos in mpv
+	optdepends = xdg-utils: open links in your usual browser
+	optdepends = wl-clipboard: copy on Wayland
+	optdepends = xclip: copy on X11
+	provides = apocrypha
+	conflicts = apocrypha
+	source = apocrypha::git+https://github.com/Peejidle/apocrypha.git
+	sha256sums = SKIP
+
+pkgname = apocrypha-git

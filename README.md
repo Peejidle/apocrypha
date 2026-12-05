@@ -11,7 +11,7 @@ Linux terminal.
 
 ## Install
 
-Requirements: Go 1.25+, and Chromium for the default backend. Optional:
+Requirements: Go 1.26+, and Chromium for the default backend. Optional:
 `mpv` and `yt-dlp` to play video, `xdg-utils` for handing links to other
 programs, and `wl-clipboard` for copying.
 
@@ -23,6 +23,14 @@ make install          # → ~/.local/bin/apoc
 ```
 
 Make sure `~/.local/bin` is on your `$PATH`.
+
+**As an Arch package:** [`packaging/aur/apocrypha-git`](packaging/aur/apocrypha-git)
+has a PKGBUILD that builds the latest commit and installs `apoc` to
+`/usr/bin`, so pacman can track and remove it:
+
+```sh
+cd packaging/aur/apocrypha-git && makepkg -si
+```
 
 ## Usage
 
@@ -457,7 +465,7 @@ its colour scheme. See [Styling](#styling) to change them.
 ```sh
 make build     # ./bin/apoc
 make test      # go vet + go test ./... (starts headless Chromium for some tests)
-make test-short  # skip the Chromium tests
+make test-short  # skip the Chromium tests (what CI runs)
 make golden    # regenerate testdata/golden after an intended render change
 ```
 
