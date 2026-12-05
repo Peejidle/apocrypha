@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 	"github.com/Peejidle/apocrypha/internal/ui"
 )
@@ -60,9 +61,14 @@ func run() error {
 		Backend:  backend,
 		Renderer: render.NewRenderer(glamourStyle()),
 		StartURL: flag.Arg(0),
+		Graphics: media.Supported(),
 	})
 
-	_, err = tea.NewProgram(model, tea.WithAltScreen()).Run()
+	final, err := tea.NewProgram(model, tea.WithAltScreen()).Run()
+	if m, ok := final.(ui.Model); ok {
+		// Free any images we sent, so the terminal doesn't hold on to them.
+		fmt.Print(m.Cleanup())
+	}
 	return err
 }
 

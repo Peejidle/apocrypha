@@ -26,6 +26,7 @@ A terminal web browser in Go. Binary: `apoc`.
 | `internal/browser/` | `Backend` interface and its two implementations: `rod.go` (headless Chromium with a persistent profile in `~/.local/share/apocrypha/profile`) and `lite.go` (net/http + cookie jar). URL normalisation lives here too. |
 | `internal/render/` | Pure functions: HTML → Markdown (reader or full mode) and Markdown → ANSI. No terminal or network access, so it is fully testable against `testdata/` fixtures. |
 | `internal/ui/` | Bubble Tea model: URL bar, viewport, status bar, history, key handling. Talks to the backend only through `tea.Cmd`s so the TUI never blocks. |
+| `internal/media/` | Kitty graphics protocol (Unicode placeholders), image download and scaling, launching `mpv` / `xdg-open`. |
 | `internal/config/` | (M8) TOML config, keybinds, bookmarks. |
 | `testdata/` | Saved HTML fixtures and expectations for the render tests. |
 
@@ -47,6 +48,11 @@ A terminal web browser in Go. Binary: `apoc`.
 - **Chromium runs with `--password-store=basic`.** Without it a fresh
   profile blocks every network request waiting for a desktop keyring over
   D-Bus. On a keyring-less Hyprland session that answer never arrives.
+- **Inline images use kitty's Unicode placeholders.** Each picture is
+  transmitted once with a virtual placement and shown by rows of U+10EEEE
+  cells. The cells are text, so they scroll, clip and redraw through Bubble
+  Tea's line renderer like anything else. The alternative, placing images at
+  cursor positions, fights the renderer on every scroll.
 
 ## Milestones
 

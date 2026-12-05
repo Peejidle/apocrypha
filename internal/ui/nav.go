@@ -35,6 +35,7 @@ type (
 		kind    navKind
 		page    *browser.Page
 		doc     render.Document
+		opts    render.Options
 		content string // ANSI, rendered at width
 		width   int
 	}
@@ -116,7 +117,7 @@ func (m *Model) load(t *tab, label string, kind navKind, fetch func(context.Cont
 		m.clearMessage()
 	}
 
-	renderer, mode, width := m.renderer, m.mode, m.vp.Width
+	renderer, opts, width := m.renderer, m.renderOptions(), m.vp.Width
 	load := func() (msg tea.Msg) {
 		defer cancel()
 		defer func() {
@@ -134,7 +135,7 @@ func (m *Model) load(t *tab, label string, kind navKind, fetch func(context.Cont
 			}
 			return loadErrMsg{tabID: id, seq: seq, err: err}
 		}
-		doc, err := render.ToMarkdown(page.HTML, page.URL, render.Options{Mode: mode})
+		doc, err := render.ToMarkdown(page.HTML, page.URL, opts)
 		if err != nil {
 			return loadErrMsg{tabID: id, seq: seq, err: err}
 		}
@@ -142,7 +143,8 @@ func (m *Model) load(t *tab, label string, kind navKind, fetch func(context.Cont
 		if err != nil {
 			return loadErrMsg{tabID: id, seq: seq, err: err}
 		}
-		return loadedMsg{tabID: id, seq: seq, kind: kind, page: page, doc: doc, content: content, width: width}
+		content = fillSlots(content, nil, width) // pictures come later
+		return loadedMsg{tabID: id, seq: seq, kind: kind, page: page, doc: doc, opts: opts, content: content, width: width}
 	}
 	return tea.Batch(tick, load)
 }
@@ -155,9 +157,10 @@ func (m Model) handleLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 	}
 	t.loading = false
 	t.page = msg.page
-	t.doc = msg.doc
+	t.doc, t.docOpts = msg.doc, msg.opts
 	t.content, t.contentWidth = msg.content, msg.width
 	t.renderSeq++ // any re-render of the previous page is now stale
+	cmds := []tea.Cmd{m.forgetImages(t), m.fetchImages(t)}
 
 	// Update history now that the navigation has actually succeeded.
 	offset := 0
@@ -182,13 +185,13 @@ func (m Model) handleLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 	if t != m.tab {
 		// Loaded in the background: it is shown when the user switches.
 		t.offset = offset
-		return m, nil
+		return m, tea.Batch(cmds...)
 	}
 
 	m.search = searchState{} // a new page: the old search is meaningless
 	m.vp.SetContent(msg.content)
 	m.vp.SetYOffset(offset)
-	cmds := []tea.Cmd{m.windowTitle()}
+	cmds = append(cmds, m.windowTitle())
 	if msg.width != m.vp.Width {
 		cmds = append(cmds, m.rerender(t)) // terminal resized mid-load
 	}
@@ -219,10 +222,16 @@ func (m Model) handleLoadErr(msg loadErrMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// rerender re-runs glamour on t's cached Markdown at the current width.
+// rerender re-runs glamour on t's cached Markdown at the current width. If
+// the conversion settings have changed since t's page was converted, it
+// converts the page again instead.
 func (m *Model) rerender(t *tab) tea.Cmd {
+	if t.page != nil && t.docOpts != m.renderOptions() {
+		return m.reextract(t)
+	}
 	t.renderSeq++
 	id, seq, md, width, r := t.id, t.renderSeq, t.doc.Markdown, m.vp.Width, m.renderer
+	pics := copyPics(t.pics)
 	return func() (msg tea.Msg) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -230,7 +239,7 @@ func (m *Model) rerender(t *tab) tea.Cmd {
 			}
 		}()
 		out, err := r.Render(md, width)
-		return renderedMsg{tabID: id, seq: seq, content: out, width: width, err: err}
+		return renderedMsg{tabID: id, seq: seq, content: fillSlots(out, pics, width), width: width, err: err}
 	}
 }
 

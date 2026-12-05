@@ -23,6 +23,10 @@ type tab struct {
 
 	page *browser.Page   // last successfully loaded page; nil before the first
 	doc  render.Document // its Markdown, cached so resizes only re-run glamour
+	// docOpts are the options doc was converted with; if the settings
+	// change (R, I), the page is converted again from its snapshot.
+	docOpts render.Options
+	pics    map[int]pic // images sent to the terminal, by image N
 
 	// content is doc rendered at contentWidth. The viewport shows the active
 	// tab's content; other tabs keep theirs (and their scroll offset) here
@@ -118,6 +122,7 @@ func (m *Model) closeTab(i int) tea.Cmd {
 		_ = sess.Close() // best effort; the page is gone either way
 		return nil
 	}
+	closeSess = tea.Batch(closeSess, m.forgetImages(t))
 
 	m.tabs = append(m.tabs[:i], m.tabs[i+1:]...)
 	if len(m.tabs) == 0 {

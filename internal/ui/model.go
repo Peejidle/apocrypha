@@ -18,6 +18,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -77,6 +78,12 @@ type Options struct {
 	SearchURL string
 	// Launcher starts mpv and xdg-open. The zero value runs them for real.
 	Launcher media.Launcher
+	// Graphics says the terminal supports kitty graphics; inline images
+	// start on (I toggles them). Without it only [img] placeholders show.
+	Graphics bool
+	// ImageFetch downloads an image. Nil means media.Fetch with
+	// media.DefaultClient.
+	ImageFetch func(ctx context.Context, url string) (*media.Picture, error)
 }
 
 // Model is the root Bubble Tea model.
@@ -105,6 +112,15 @@ type Model struct {
 
 	launcher media.Launcher
 
+	// Inline images (see images.go).
+	graphicsOK   bool // the terminal can show them
+	graphics     bool // they are on
+	imageFetch   func(ctx context.Context, url string) (*media.Picture, error)
+	nextImageID  uint32
+	usedImageIDs map[uint32]bool
+	gfx          string // graphics escapes to send with the next frame
+	gfxGen       int
+
 	formEd     formEditor  // the form being filled in (i)
 	cursorMode cursor.Mode // for text fields; tests make it static
 
@@ -132,17 +148,26 @@ func New(opts Options) Model {
 	fb.CharLimit = 256
 
 	m := Model{
-		backend:    opts.Backend,
-		renderer:   opts.Renderer,
-		keys:       defaultKeyMap(),
-		mode:       render.Reader,
-		urlbar:     ti,
-		findbar:    fb,
-		searchURL:  opts.SearchURL,
-		cursorMode: cursor.CursorBlink,
-		launcher:   opts.Launcher,
-		spinner:    spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		startURL:   opts.StartURL,
+		backend:      opts.Backend,
+		renderer:     opts.Renderer,
+		keys:         defaultKeyMap(),
+		mode:         render.Reader,
+		urlbar:       ti,
+		findbar:      fb,
+		searchURL:    opts.SearchURL,
+		cursorMode:   cursor.CursorBlink,
+		launcher:     opts.Launcher,
+		graphicsOK:   opts.Graphics,
+		graphics:     opts.Graphics,
+		imageFetch:   opts.ImageFetch,
+		usedImageIDs: map[uint32]bool{},
+		spinner:      spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		startURL:     opts.StartURL,
+	}
+	if m.imageFetch == nil {
+		m.imageFetch = func(ctx context.Context, url string) (*media.Picture, error) {
+			return media.Fetch(ctx, media.DefaultClient, url)
+		}
 	}
 	m.tabs = []*tab{m.newTab()}
 	m.tab = m.tabs[0]
@@ -191,6 +216,18 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 
 	case renderedMsg:
 		return m.handleRendered(msg)
+
+	case docMsg:
+		return m.handleDoc(msg)
+
+	case imagesMsg:
+		return m.handleImages(msg)
+
+	case gfxSentMsg:
+		if msg.gen == m.gfxGen {
+			m.gfx = ""
+		}
+		return m, nil
 	}
 
 	// Anything else (cursor blinks, mainly) belongs to the focused prompt.
@@ -319,6 +356,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.Images):
+		return m, m.toggleGraphics()
 	case key.Matches(msg, k.External):
 		if m.tab.page == nil {
 			m.setInfo("no page to open")
@@ -451,6 +490,9 @@ func (m Model) View() string {
 		return "starting…"
 	}
 	var b strings.Builder
+	// Pending image transmissions go first: they are invisible and take no
+	// room, and the frame carries them to the terminal.
+	b.WriteString(m.gfx)
 	if bar := m.tabBar(); bar != "" {
 		b.WriteString(bar + "\n")
 	}
@@ -489,6 +531,7 @@ Press **o** to open a URL, or type words to search the web.
 | T | list tabs |
 | i | fill in a form |
 | O | open page in your web browser |
+| I | inline images on/off (kitty, Ghostty) |
 | x | close tab |
 | r | reload |
 | esc | stop loading |

@@ -7,14 +7,16 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 5 of 8 (forms). See [PLAN.md](PLAN.md).
+> **Status:** milestone 6 of 8 (media). See [PLAN.md](PLAN.md).
 
 ## Install
 
-Requirements: Go 1.25+, and Chromium for the default backend.
+Requirements: Go 1.25+, and Chromium for the default backend. Optional:
+`mpv` and `yt-dlp` to play video, and `xdg-utils` for handing links to other
+programs.
 
 ```sh
-sudo pacman -S go chromium
+sudo pacman -S go chromium mpv yt-dlp xdg-utils
 git clone https://github.com/Peejidle/apocrypha && cd apocrypha
 make install          # → ~/.local/bin/apoc
 # or: sudo make install PREFIX=/usr/local
@@ -53,6 +55,8 @@ only for the session.
 | `T` | Tab list: `j`/`k` move, `enter` switch, `x` close, `1`–`9` jump, `esc` back |
 | `x` | Close tab (closing the last one leaves a blank tab, not a quit) |
 | `i` | Fill in a form (see [Forms](#forms)) |
+| `I` | Inline images on / off (see [Images and video](#images-and-video)) |
+| `O` | Open the current page in your desktop web browser (`xdg-open`) |
 | `r` | Reload |
 | `esc` | Stop loading; dismiss a message |
 | `q`, `ctrl-c` | Quit |
@@ -132,8 +136,32 @@ cancels.
 A URL that appears several times on a page keeps a single number. Footnote
 links like Wikipedia's `[12]` show only the hint, so you don't get `[12][57]`.
 `javascript:` and bare `#` links aren't numbered. They render as plain text.
-Following a `mailto:` or other non-web link shows an error for now. Milestone
-6 hands those to `xdg-open`.
+Following a `mailto:` or other non-web link hands it to `xdg-open`, and a
+video link plays in mpv (see below).
+
+## Images and video
+
+Images show as `[img: alt text]` (or `[img]` without alt text). An image
+inside a link keeps its hint, so `f` still follows it.
+
+In **kitty** and **Ghostty**, the pictures themselves are drawn inline with the
+[kitty graphics protocol]. Apocrypha uses the protocol's Unicode placeholders,
+so the pictures scroll with the text like ordinary characters. Only images that
+stand on their own (a photo or figure, not an icon in a sentence) are drawn,
+up to 12 per page and 60×20 cells each. The `[img: …]` line stays below each
+picture as its caption. `I` toggles the pictures. Images are on by default
+when the terminal supports them: `$TERM=xterm-kitty`, `$KITTY_WINDOW_ID`, or
+Ghostty. foot doesn't support the protocol, and inside tmux or screen it is
+turned off, so there you get the text placeholders.
+
+Videos are handed to **mpv**, which plays YouTube and Vimeo through yt-dlp.
+This happens when you follow (`f`/`F`) or type a video URL: YouTube watch,
+shorts and youtu.be links, Vimeo, and direct links to video or audio files and
+`.m3u8` streams. Embedded players (`<video>`, `<audio>`, YouTube and Vimeo
+iframes) show up as `[video: …]` links you can follow. mpv opens in its own
+window, detached from the terminal.
+
+[kitty graphics protocol]: https://sw.kovidgoyal.net/kitty/graphics-protocol/
 
 ## Status bar
 
@@ -155,6 +183,7 @@ internal/browser    Backend (factory) and Session (one per tab) interfaces
   ├─ rod.go         headless Chromium via go-rod, persistent profile
   └─ lite.go        net/http + cookie jar (--lite)
 internal/render     HTML → Markdown → ANSI (pure, fixture-tested)
+internal/media      kitty graphics, image download, mpv / xdg-open
 internal/ui         Bubble Tea model: nav, tabs, hints, status bar, keys
 testdata/           HTML fixtures and golden Markdown
 ```
@@ -170,6 +199,7 @@ Loading a page:
    whole body is used instead. Articles keep 80–95%, while front pages and
    search results, where readability latches onto one box, keep far less.
    Dropdowns (`<select>`) are removed, because their options aren't content.
+   Images become `[img: alt]`, and media players become `[video: …]` links.
 3. **Number links**: each `<a href>` is unwrapped, followed by a `[N]`
    marker (an inline code span, so it renders as a coloured badge), and its
    absolute URL is recorded in `Document.Links`.
@@ -177,6 +207,10 @@ Loading a page:
    turns it into Markdown.
 5. **Render**: [glamour] draws the Markdown for the terminal, wrapped to the
    window width. The Markdown is cached, so a resize only repeats this step.
+
+With images on, standalone images are then downloaded in the background,
+scaled down, sent to the terminal once each, and swapped in for marker lines
+left in the Markdown.
 
 All of this runs inside a `tea.Cmd`, so the UI never blocks. Each navigation
 gets a sequence number, and results that come back for a navigation you have
