@@ -278,7 +278,7 @@ func (m *Model) setContentKeepPosition(content string) {
 // search highlights) in the viewport, with link numbers drawn in the
 // configured style. They are always visible in hint mode.
 func (m *Model) setView(content string) {
-	m.vp.SetContent(m.renderer.Decorate(content, m.input == modeHint))
+	m.vp.SetContent(m.renderer.Decorate(content, m.show()))
 }
 
 // refreshView redraws the viewport from the active tab without moving it,

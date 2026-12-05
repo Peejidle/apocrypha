@@ -36,6 +36,8 @@ type keyMap struct {
 	ReaderMode key.Binding
 	Images     key.Binding
 	External   key.Binding
+	CopyURL    key.Binding
+	CopyCode   key.Binding
 	Bookmark   key.Binding
 	Bookmarks  key.Binding
 	Reload     key.Binding
@@ -72,6 +74,8 @@ func defaultKeyMap() keyMap {
 		ReaderMode: bind("reader mode / full page", "R"),
 		Images:     bind("inline images on/off", "I"),
 		External:   bind("open page in your web browser", "O"),
+		CopyURL:    bind("copy the page's address", "y"),
+		CopyCode:   bind("copy a code block", "c"),
 		Bookmark:   bind("bookmark this page", "b"),
 		Bookmarks:  bind("list bookmarks", "B"),
 		Reload:     bind("reload", "r"),
@@ -101,6 +105,7 @@ func (km *keyMap) actions() []action {
 		{"tab_list", &km.TabList}, {"close_tab", &km.CloseTab},
 		{"fill_form", &km.FillForm}, {"reader_mode", &km.ReaderMode},
 		{"images", &km.Images}, {"external", &km.External},
+		{"copy_url", &km.CopyURL}, {"copy_code", &km.CopyCode},
 		{"bookmark", &km.Bookmark}, {"bookmarks", &km.Bookmarks},
 		{"reload", &km.Reload}, {"stop", &km.Stop}, {"quit", &km.Quit},
 		{"help", &km.Help},

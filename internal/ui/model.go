@@ -31,6 +31,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/clip"
 	"github.com/Peejidle/apocrypha/internal/config"
 	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
@@ -53,6 +54,7 @@ const (
 	modeForm                       // filling in a form
 	modeBookmarks                  // choosing from the bookmark list (B)
 	modeHelp                       // the ? popup
+	modeCodePick                   // choosing a code block to copy (c)
 )
 
 func (m inputMode) String() string {
@@ -71,6 +73,8 @@ func (m inputMode) String() string {
 		return "MARKS"
 	case modeHelp:
 		return "HELP"
+	case modeCodePick:
+		return "COPY"
 	}
 	return "NORMAL"
 }
@@ -95,6 +99,8 @@ type Options struct {
 	// Warning, if set, is shown in the status bar at startup (a config
 	// problem, say).
 	Warning error
+	// Clipboard copies text. Nil means clip.Copy (wl-copy, xclip, xsel).
+	Clipboard func(string) error
 	// Launcher starts mpv and xdg-open. The zero value runs them for real.
 	Launcher media.Launcher
 	// Graphics says the terminal supports kitty graphics. Without it only
@@ -136,7 +142,9 @@ type Model struct {
 	bmCursor      int       // highlighted row in the bookmark list
 	helpReturn    inputMode // the mode the ? popup was opened from
 	promptOnStart bool      // open the URL bar on the first resize
-	warning       error     // startup warning, kept until the first page starts loading
+	codeBuf       string    // digits typed while picking a code block
+	clipboard     func(string) error
+	warning       error // startup warning, kept until the first page starts loading
 
 	// Inline images (see images.go).
 	graphicsOK   bool // the terminal can show them
@@ -192,6 +200,10 @@ func New(opts Options) Model {
 		promptOnStart: opts.PromptOnStart,
 	}
 	m.bookmarks = opts.Bookmarks
+	m.clipboard = opts.Clipboard
+	if m.clipboard == nil {
+		m.clipboard = clip.Copy
+	}
 	warnings := []error{opts.Warning}
 	if err := m.keys.apply(opts.Keys); err != nil {
 		warnings = append(warnings, err)
@@ -233,10 +245,10 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		return m.resize(msg)
 
 	case tea.KeyMsg:
-		hints := m.input == modeHint
+		shown := m.show()
 		res, cmd := m.handleKey(msg)
-		if next, ok := res.(Model); ok && (next.input == modeHint) != hints {
-			next.refreshView() // link numbers may show only in hint mode
+		if next, ok := res.(Model); ok && next.show() != shown {
+			next.refreshView() // labels appear in hint and copy modes
 			return next, cmd
 		}
 		return res, cmd
@@ -376,6 +388,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleBookmarksKey(msg)
 	case modeHelp:
 		return m.handleHelpKey(msg)
+	case modeCodePick:
+		return m.handleCodePickKey(msg)
 	case modeFormPick:
 		return m.handleFormPickKey(msg)
 	}
@@ -418,6 +432,10 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.CopyURL):
+		return m, m.copyURL()
+	case key.Matches(msg, k.CopyCode):
+		return m, m.startCodeCopy()
 	case key.Matches(msg, k.Bookmark):
 		m.addBookmark()
 	case key.Matches(msg, k.Bookmarks):

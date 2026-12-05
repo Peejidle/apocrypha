@@ -59,6 +59,9 @@ type Document struct {
 	Links []Link
 	// Images lists the page's images in document order.
 	Images []Image
+	// Code holds the text of each boxed code block, numbered from 1 as in
+	// the boxes' labels (see Renderer.Decorate and CodeBoxes).
+	Code []string
 	// Extracted reports whether reader extraction succeeded. It is false in
 	// Full mode and when Reader mode fell back to the whole body.
 	Extracted bool
@@ -94,8 +97,8 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	dropControls(root)
 	unwrapLayoutTables(root)
 	doc.Images = rewriteMedia(root, base, opts.ImageSlots)
+	doc.Code = markCodeBlocks(root) // before links are numbered, so the text is clean
 	doc.Links = numberLinks(root, base)
-	markCodeBlocks(root)
 
 	out, err := newConverter().ConvertNode(root)
 	if err != nil {

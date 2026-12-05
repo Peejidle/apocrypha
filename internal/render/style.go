@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -140,16 +141,40 @@ func sgrColor(c *string, base int) string {
 	return ""
 }
 
-// Decorate draws the hint markers in rendered content according to the
-// link style. showHints forces them visible (hint mode), which matters for
-// the hidden style. Showing or hiding them never changes the number of
-// lines, so the scroll position stays put.
-func (r *Renderer) Decorate(content string, showHints bool) string {
+// Show says which normally hidden labels Decorate should draw.
+type Show struct {
+	Links bool // link numbers, even in the hidden style (hint mode)
+	Code  bool // code box numbers (picking a block to copy)
+}
+
+var codeLabel = regexp.MustCompile("\uE003(\\d+):\\d+\uE004")
+
+// Decorate draws the hint markers and code box labels in rendered content:
+// link numbers in the configured style, box numbers only when show.Code.
+// Showing or hiding them never changes the number of lines or the width
+// of anything, so the view doesn't move.
+func (r *Renderer) Decorate(content string, show Show) string {
+	if strings.ContainsRune(content, LabelOpen) {
+		content = codeLabel.ReplaceAllStringFunc(content, func(m string) string {
+			num := codeLabel.FindStringSubmatch(m)[1]
+			w := len(num) + 2
+			switch {
+			case show.Code && r.plain:
+				return "[" + num + "]"
+			case show.Code:
+				return "\x1b[0;7m[" + num + "]\x1b[0m"
+			case r.plain:
+				return strings.Repeat("─", w)
+			default:
+				return "\x1b[0;2m" + strings.Repeat("─", w) + "\x1b[0m"
+			}
+		})
+	}
 	if !strings.ContainsRune(content, MarkOpen) {
 		return content
 	}
 	style := r.links
-	if showHints && style == LinksHidden {
+	if show.Links && style == LinksHidden {
 		style = LinksBadge
 	}
 	if style == LinksHidden {

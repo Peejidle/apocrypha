@@ -23,7 +23,7 @@ var (
 // helpAvailable reports whether ? opens help in the current mode.
 func (m Model) helpAvailable() bool {
 	switch m.input {
-	case modeNormal, modeHint, modeTabList, modeBookmarks, modeFormPick:
+	case modeNormal, modeHint, modeTabList, modeBookmarks, modeFormPick, modeCodePick:
 		return true
 	}
 	return false
@@ -105,6 +105,7 @@ func (m Model) helpView(width, height int) string {
 		"",
 		helpTitle.Render("Elsewhere"),
 		helpDim.Render("link hints (f F)  type the number; enter if it could go on"),
+		helpDim.Render("copy code (c)     type the number on the box's border"),
 		helpDim.Render("lists (T B i)     j/k move · enter open · x delete · esc back"),
 		helpDim.Render("forms             tab/shift-tab move · space toggle · enter submit"),
 		helpDim.Render("typing (o / )     enter accept · esc cancel"),

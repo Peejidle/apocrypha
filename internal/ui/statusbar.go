@@ -31,7 +31,7 @@ func (m Model) statusBar() string {
 	switch m.input {
 	case modeURLBar:
 		badge = openBadge.Render(m.input.String())
-	case modeHint, modeTabList, modeSearch, modeFormPick, modeForm, modeBookmarks:
+	case modeHint, modeTabList, modeSearch, modeFormPick, modeForm, modeBookmarks, modeCodePick:
 		badge = hintBadge.Render(m.input.String())
 	default:
 		badge = normalBadge.Render(m.input.String())
@@ -84,6 +84,8 @@ func (m Model) bottomLine() string {
 	switch {
 	case m.input == modeHint && m.message == "":
 		line = m.hintLine()
+	case m.input == modeCodePick:
+		line = m.codePickLine()
 	case m.message != "" && m.isError:
 		line = errText.Render(" error: " + oneLine(m.message))
 	case m.message != "":

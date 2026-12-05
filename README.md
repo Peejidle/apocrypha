@@ -12,11 +12,11 @@ Linux terminal.
 ## Install
 
 Requirements: Go 1.25+, and Chromium for the default backend. Optional:
-`mpv` and `yt-dlp` to play video, and `xdg-utils` for handing links to other
-programs.
+`mpv` and `yt-dlp` to play video, `xdg-utils` for handing links to other
+programs, and `wl-clipboard` for copying.
 
 ```sh
-sudo pacman -S go chromium mpv yt-dlp xdg-utils
+sudo pacman -S go chromium mpv yt-dlp xdg-utils wl-clipboard
 git clone https://github.com/Peejidle/apocrypha && cd apocrypha
 make install          # → ~/.local/bin/apoc
 # or: sudo make install PREFIX=/usr/local
@@ -95,6 +95,8 @@ default (`max_width`).
 | `R` | Reader mode ⇄ full page (see [Reader mode](#reader-mode)) |
 | `I` | Inline images on / off (see [Images and video](#images-and-video)) |
 | `O` | Open the current page in your desktop web browser (`xdg-open`) |
+| `c` | Copy a code block (see [Copying](#copying)) |
+| `y` | Copy the current page's address |
 | `b` | Bookmark the current page |
 | `B` | Bookmarks: `j`/`k` move, `enter` open, `t` open in new tab, `x` delete, `esc` back |
 | `r` | Reload |
@@ -182,6 +184,20 @@ links like Wikipedia's `[12]` show only the hint, so you don't get `[12][57]`.
 `javascript:` and bare `#` links aren't numbered. They render as plain text.
 Following a `mailto:` or other non-web link hands it to `xdg-open`, and a
 video link plays in mpv (see below).
+
+## Copying
+
+`c` copies a code block to the clipboard. If only one code box is on screen,
+it's copied straight away. Otherwise each box shows a number on its top
+border (`╭─[2]───`); type it, as with link hints. You get the code exactly as
+the page has it, with no box borders, padding or changed indentation. A
+snippet the page splits into pieces (drawn in one box) is copied whole. `y`
+copies the page's address.
+
+The clipboard is set with `wl-copy` (Wayland, from `wl-clipboard`), or with
+`xclip` or `xsel` (X11). If none of those is installed, apoc asks the
+terminal to do it (the OSC 52 escape sequence), which Ghostty, kitty and foot
+support.
 
 ## Reader mode
 
@@ -322,6 +338,7 @@ internal/browser    Backend (factory) and Session (one per tab) interfaces
 internal/render     HTML → Markdown → ANSI (pure, fixture-tested)
 internal/media      kitty graphics, image download, mpv / xdg-open
 internal/config     config.toml, bookmarks file
+internal/clip       clipboard (wl-copy, xclip, xsel, OSC 52)
 internal/ui         Bubble Tea model: nav, tabs, hints, status bar, keys
 testdata/           HTML fixtures and golden Markdown
 ```

@@ -1,6 +1,8 @@
 package render
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -13,18 +15,40 @@ import (
 // rendering, Render replaces the opening marker with the top of a box, the
 // closing one with the bottom, and puts side borders on the lines between.
 
-// codeStart and codeEnd are the marker paragraphs. They begin with a
-// private-use character, so page text can't be mistaken for them.
+// codeStart (followed by the block's number) and codeEnd are the marker
+// paragraphs. They begin with a private-use character, so page text can't
+// be mistaken for them.
 const (
-	codeStart = "code-start"
-	codeEnd   = "code-end"
+	codeStart = "\uE002code-start "
+	codeEnd   = "\uE002code-end"
 )
 
-// markCodeBlocks brackets each top-level <pre> with marker paragraphs.
+// LabelOpen and LabelClose delimit a code box's number in its top border.
+// Decorate shows it while picking a block to copy (or draws border there).
+const (
+	LabelOpen  = '\uE003'
+	LabelClose = '\uE004'
+)
+
+// parseCodeStart reports whether a (stripped, trimmed) line is a start
+// marker, and the block number it carries.
+func parseCodeStart(s string) (int, bool) {
+	rest, ok := strings.CutPrefix(s, codeStart)
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	return n, err == nil
+}
+
+var strayCodeMarker = regexp.MustCompile("\uE002code-(start \\d+|end)")
+
+// markCodeBlocks brackets each top-level <pre> with marker paragraphs and
+// returns the blocks' text, numbered from 1 in the same order.
 // Preformatted text inside tables and list items is left alone: a box
 // can't be drawn inside a table cell, and in a list the marker would run
 // into the item's text.
-func markCodeBlocks(root *html.Node) {
+func markCodeBlocks(root *html.Node) []string {
 	var pres []*html.Node
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
@@ -42,18 +66,22 @@ func markCodeBlocks(root *html.Node) {
 		}
 	}
 	walk(root)
+	var texts []string
 	for _, pre := range pres {
-		if strings.TrimSpace(textContent(pre)) == "" {
+		text := textContent(pre)
+		if strings.TrimSpace(text) == "" {
 			continue
 		}
+		texts = append(texts, strings.Trim(text, "\n"))
 		para := func(text string) *html.Node {
 			p := elem(atom.P, "p")
 			p.AppendChild(&html.Node{Type: html.TextNode, Data: text})
 			return p
 		}
-		pre.Parent.InsertBefore(para(codeStart), pre)
+		pre.Parent.InsertBefore(para(codeStart+strconv.Itoa(len(texts))), pre)
 		pre.Parent.InsertBefore(para(codeEnd), pre.NextSibling)
 	}
+	return texts
 }
 
 // boxCode draws boxes around the code blocks in rendered output. Lines
@@ -61,7 +89,7 @@ func markCodeBlocks(root *html.Node) {
 // widest line, up to maxWidth columns. A line too long for the box runs
 // past its right edge rather than being cut.
 func boxCode(out string, maxWidth int, color string) string {
-	if !strings.Contains(out, codeStart) {
+	if !strings.Contains(out, "\uE002") {
 		return out
 	}
 	border := func(s string) string {
@@ -73,16 +101,18 @@ func boxCode(out string, maxWidth int, color string) string {
 
 	lines := strings.Split(out, "\n")
 	res := make([]string, 0, len(lines))
+	boxNum := 0
 	for i := 0; i < len(lines); i++ {
 		plain := ansi.Strip(lines[i])
-		switch strings.TrimSpace(plain) {
-		case codeEnd:
+		trimmed := strings.TrimSpace(plain)
+		if trimmed == codeEnd {
 			continue // an end without a start: drop it
-		case codeStart:
-		default:
+		}
+		num, ok := parseCodeStart(trimmed)
+		if !ok {
 			if strings.Contains(plain, "\uE002") {
 				// A marker that ended up inside other text: remove it.
-				lines[i] = strings.NewReplacer(codeStart, "", codeEnd, "").Replace(lines[i])
+				lines[i] = strayCodeMarker.ReplaceAllString(lines[i], "")
 			}
 			res = append(res, lines[i])
 			continue
@@ -108,7 +138,10 @@ func boxCode(out string, maxWidth int, color string) string {
 			for next < len(lines) && strings.TrimSpace(ansi.Strip(lines[next])) == "" {
 				next++
 			}
-			if end >= len(lines) || next >= len(lines) || strings.TrimSpace(ansi.Strip(lines[next])) != codeStart {
+			if end >= len(lines) || next >= len(lines) {
+				break
+			}
+			if _, more := parseCodeStart(strings.TrimSpace(ansi.Strip(lines[next]))); !more {
 				break
 			}
 			end = next
@@ -126,9 +159,17 @@ func boxCode(out string, maxWidth int, color string) string {
 			}
 			inner = max(inner, w)
 		}
+		// The label shows the box's number ("[2]"); it also carries the
+		// number of its first code block, which Decorate doesn't show.
+		boxNum++
+		shown := strconv.Itoa(boxNum)
+		label := string(LabelOpen) + shown + ":" + strconv.Itoa(num) + string(LabelClose)
+		labelW := len(shown) + 2
 		inner = min(inner+2, max(maxWidth-len(indent)-2, 4))
+		inner = max(inner, labelW+2)
 
-		res = append(res, indent+border("╭"+strings.Repeat("─", inner)+"╮"))
+		// The number sits after the corner; hidden, it's drawn as border.
+		res = append(res, indent+border("╭─")+label+border(strings.Repeat("─", inner-1-labelW)+"╮"))
 		for _, l := range body {
 			pad := max(inner-ansi.StringWidth(l), 0)
 			res = append(res, indent+border("│")+l+strings.Repeat(" ", pad)+border("│"))
@@ -223,4 +264,50 @@ func trimBlank(lines []string) []string {
 		lines = lines[:len(lines)-1]
 	}
 	return lines
+}
+
+// CodeBox locates a code box in rendered content.
+type CodeBox struct {
+	Label       int // the number shown on its border, from 1
+	N           int // the number of its first code block (Document.Code[N-1])
+	Top, Bottom int // line indices of its top and bottom borders
+}
+
+// CodeBoxes finds the code boxes in rendered (undecorated) content.
+func CodeBoxes(content string) []CodeBox {
+	var boxes []CodeBox
+	lines := strings.Split(content, "\n")
+	for i, l := range lines {
+		m := codeLabelIn.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		label, _ := strconv.Atoi(m[1])
+		n, _ := strconv.Atoi(m[2])
+		b := CodeBox{Label: label, N: n, Top: i, Bottom: i}
+		for j := i + 1; j < len(lines); j++ {
+			if strings.Contains(lines[j], "╰") {
+				b.Bottom = j
+				break
+			}
+		}
+		boxes = append(boxes, b)
+	}
+	return boxes
+}
+
+var codeLabelIn = regexp.MustCompile("\uE003(\\d+):(\\d+)\uE004")
+
+// CodeText is the text of box i of boxes: its first block and any merged
+// with it (those numbered before the next box's).
+func CodeText(code []string, boxes []CodeBox, i int) string {
+	from := boxes[i].N - 1
+	to := len(code)
+	if i+1 < len(boxes) {
+		to = boxes[i+1].N - 1
+	}
+	if from < 0 || from >= len(code) || to <= from {
+		return ""
+	}
+	return strings.Join(code[from:min(to, len(code))], "\n\n")
 }

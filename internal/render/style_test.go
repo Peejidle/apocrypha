@@ -47,7 +47,7 @@ func TestDecorate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := r.Decorate(tt.in, tt.show); got != tt.want {
+			if got := r.Decorate(tt.in, Show{Links: tt.show}); got != tt.want {
 				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
 		})
@@ -66,7 +66,7 @@ func TestDecoratePreservesLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hidden, shown := r.Decorate(out, false), r.Decorate(out, true)
+	hidden, shown := r.Decorate(out, Show{}), r.Decorate(out, Show{Links: true})
 	if strings.Count(hidden, "\n") != strings.Count(shown, "\n") {
 		t.Error("line counts differ")
 	}
@@ -128,7 +128,7 @@ func TestThemes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(r.Decorate("a"+mk, false), "38;2;0;255;0") {
+	if !strings.Contains(r.Decorate("a"+mk, Show{}), "38;2;0;255;0") {
 		t.Errorf("badge should use the file's code colour: %q", r.badge)
 	}
 
@@ -166,10 +166,12 @@ func TestCodeBoxes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := NewRenderer("notty").Render(doc.Markdown, 60)
+	nr := NewRenderer("notty")
+	out, err := nr.Render(doc.Markdown, 60)
 	if err != nil {
 		t.Fatal(err)
 	}
+	out = nr.Decorate(out, Show{})
 	var box []string
 	for _, l := range strings.Split(out, "\n") {
 		if strings.ContainsAny(l, "╭│╰") {
@@ -247,11 +249,45 @@ func TestLayoutTables(t *testing.T) {
 	if !strings.Contains(md, `*\[img: Run code]*[1]`) {
 		t.Errorf("image title should stand in for alt:\n%s", md)
 	}
-	out, _ := NewRenderer("notty").Render(doc.Markdown, 60)
+	nr := NewRenderer("notty")
+	out, _ := nr.Render(doc.Markdown, 60)
+	out = nr.Decorate(out, Show{})
 	if got := strings.Count(out, "╭"); got != 3 {
 		t.Errorf("want 3 boxes (two layout rows, one merged pair), got %d:\n%s", got, out)
 	}
 	if !strings.Contains(out, "│  package main  │\n  │                │\n  │  import \"fmt\"  │") {
 		t.Errorf("adjacent blocks should share a box:\n%s", out)
+	}
+}
+
+func TestCodeBoxesAndText(t *testing.T) {
+	raw := `<div><pre>package main</pre></div><div><pre>import "fmt"</pre></div>
+<p>Prose.</p><pre>fmt.Println(1)</pre>`
+	doc, err := ToMarkdown(raw, "", Options{Mode: Full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewRenderer("notty")
+	out, _ := r.Render(doc.Markdown, 60)
+	boxes := CodeBoxes(out)
+	if len(boxes) != 2 || boxes[0].N != 1 || boxes[1].N != 3 {
+		t.Fatalf("boxes = %+v (code %q)", boxes, doc.Code)
+	}
+	if got := CodeText(doc.Code, boxes, 0); got != "package main\n\nimport \"fmt\"" {
+		t.Errorf("merged box text = %q", got)
+	}
+	if got := CodeText(doc.Code, boxes, 1); got != "fmt.Println(1)" {
+		t.Errorf("second box text = %q", got)
+	}
+	lines := strings.Split(r.Decorate(out, Show{Code: true}), "\n")
+	if boxes[1].Label != 2 {
+		t.Errorf("boxes are labelled in order: %+v", boxes[1])
+	}
+	if !strings.Contains(lines[boxes[1].Top], "╭─[2]─") {
+		t.Errorf("label not shown: %q", lines[boxes[1].Top])
+	}
+	hidden := strings.Split(r.Decorate(out, Show{}), "\n")
+	if strings.Contains(hidden[boxes[1].Top], "[") {
+		t.Errorf("label should be border when hidden: %q", hidden[boxes[1].Top])
 	}
 }
