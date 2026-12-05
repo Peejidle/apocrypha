@@ -442,3 +442,34 @@ func TestMainArea(t *testing.T) {
 		}
 	}
 }
+
+func TestStripBanners(t *testing.T) {
+	article := strings.Repeat("<p>The lighthouse keeper trimmed the wicks every evening at dusk.</p>", 20)
+	raw := `<html><body>
+<div id="onetrust-banner-sdk"><p>We use cookies to improve your experience.</p><button>Accept all</button></div>
+<div class="cookie-recipes"><h2>Chocolate chip cookies</h2><p>Butter, sugar, flour and chocolate.</p></div>
+<section class="consent-overlay"></section>
+<main><h1>Lighthouses</h1>` + article + `</main>
+<div class="fc-consent-root"><p>This site asks for consent to use your personal data.</p></div>
+</body></html>`
+	for _, mode := range []Mode{Full, Reader} {
+		doc, err := ToMarkdown(raw, "https://x.test/", Options{Mode: mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		md := PlainMarkers(doc.Markdown)
+		if strings.Contains(md, "We use cookies") || strings.Contains(md, "personal data") {
+			t.Errorf("mode %v: banner left in:\n%s", mode, md)
+		}
+		if mode == Full && !strings.Contains(md, "Chocolate chip") {
+			t.Errorf("a div about cookies isn't a banner:\n%s", md)
+		}
+		if !strings.Contains(md, "lighthouse keeper") {
+			t.Errorf("mode %v: lost the article", mode)
+		}
+	}
+	plain := "<p>nothing to see</p>"
+	if stripBanners(plain) != plain {
+		t.Error("pages without banners are returned as is")
+	}
+}

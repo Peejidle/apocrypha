@@ -83,6 +83,7 @@ type Options struct {
 // relative links and may be empty.
 func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	var doc Document
+	rawHTML = stripBanners(rawHTML)
 	content := rawHTML
 
 	if opts.Mode == Reader {

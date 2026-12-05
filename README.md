@@ -253,6 +253,11 @@ element), skipping the site's navigation, and the status bar says
 `reader: main area`. If the page doesn't mark a main area, you get the whole
 page, and the status bar says `reader: full page`.
 
+In both modes, cookie and consent banners are removed: elements whose id
+or class names a banner (cookie, consent, gdpr, OneTrust, Cookiebot and
+other consent platforms) and whose short text reads like one. Their
+"accept" and "reject" buttons wouldn't do anything here anyway.
+
 ## Images and video
 
 Images show as `[img: alt text]` (or `[img]` without alt text). An image
