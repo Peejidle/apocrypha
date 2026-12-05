@@ -1,13 +1,28 @@
 # Apocrypha
 
-A keyboard-driven terminal web browser. A real (headless) Chromium loads the
-page, runs its JavaScript and keeps your cookies. Apocrypha pulls out the
-readable content and renders it as Markdown in your terminal.
+A keyboard-driven terminal web browser for looking things up without
+leaving your editor's workspace.
 
-Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
-Linux terminal.
+When you're coding you constantly need to check something: a function's
+signature, a config option, how a library does X. Switching to your desktop
+browser means another workspace, a pile of old tabs, and the YouTube
+sidebar waiting to eat twenty minutes. Apocrypha is the other way: open it
+in a popup terminal with `apoc pkg slices` or `apoc tokio select`, read the
+page, copy the snippet you came for, and quit.
 
-> **Status:** all 8 milestones done. See [PLAN.md](PLAN.md).
+- **Real pages.** A headless Chromium loads the page, runs its JavaScript
+  and keeps your cookies, so modern doc sites work.
+- **Just the content.** Reader mode pulls out the article and renders it as
+  Markdown in your terminal theme's own colours. Code blocks are boxed,
+  cookie banners are gone, and there's no sidebar to wander into.
+- **Fast to drive.** Numbered link hints, `/` to search the page, `h` to
+  jump to a heading, `c` to copy a code block, and search shortcuts like
+  `pkg`, `mdn`, `rs` and `arch` that go straight to a site's results.
+- **At home in a tiling setup.** Inline images in kitty and Ghostty,
+  videos handed to mpv, everything else to your normal browser with `O`.
+
+Built for Arch Linux on Hyprland with Ghostty, kitty or foot, but it should
+run on any Linux terminal.
 
 ## Install
 
@@ -397,12 +412,13 @@ They show up here.
 
 ```
 cmd/apoc            flags, wiring
-internal/browser    Backend (factory) and Session (one per tab) interfaces
+internal/browser    Backend (factory) and Session (one per tab) interfaces,
+                    URL-bar input → URL (search shortcuts)
   ├─ rod.go         headless Chromium via go-rod, persistent profile
   └─ lite.go        net/http + cookie jar (--lite)
 internal/render     HTML → Markdown → ANSI (pure, fixture-tested)
 internal/media      kitty graphics, image download, mpv / xdg-open
-internal/config     config.toml, bookmarks file
+internal/config     config.toml, bookmarks and history files
 internal/clip       clipboard (wl-copy, xclip, xsel, OSC 52)
 internal/ui         Bubble Tea model: nav, tabs, hints, status bar, keys
 testdata/           HTML fixtures and golden Markdown
@@ -414,16 +430,19 @@ Loading a page:
    event and then up to 3 s for the DOM to stop changing, so JS-rendered
    pages are captured once they are built. It returns the final URL, title and
    serialized DOM.
-2. **Extract**: in reader mode, [go-readability] finds the main content.
-   If that fails, finds no text, or keeps under 40% of the page's words, the
-   whole body is used instead. Articles keep 80–95%, while front pages and
+2. **Extract**: cookie and consent banners are removed first. In reader
+   mode, [go-readability] then finds the main content. If that fails, finds
+   no text, or keeps under 40% of the page's words, the page's `<main>` is
+   used, or failing that the whole body. Articles keep 80–95%, while front pages and
    search results, where readability latches onto one box, keep far less.
    Dropdowns (`<select>`) are removed, because their options aren't content.
    Images become `[img: alt]`, and media players become `[video: …]` links.
 3. **Number links**: each `<a href>` is unwrapped, followed by an `[N]`
    marker, and its absolute URL is recorded in `Document.Links`. The
    brackets are private-use characters, so after rendering they can be styled
-   as a badge, dimmed, or hidden without re-wrapping the text.
+   as a badge, dimmed, or hidden without re-wrapping the text. Code blocks
+   and headings are tagged the same way, so the renderer can box the code
+   and the UI can number the boxes (`c`) and list the headings (`h`).
 4. **Convert**: [html-to-markdown] (with table and strikethrough plugins)
    turns it into Markdown.
 5. **Render**: [glamour] draws the Markdown for the terminal, wrapped to the
