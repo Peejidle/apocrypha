@@ -48,7 +48,8 @@ func (m Model) handleHintKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		n, err := strconv.Atoi(m.hintBuf)
 		if err != nil {
-			return m, nil // nothing typed yet
+			m.input = modeNormal // nothing typed: just leave
+			return m, nil
 		}
 		return m, m.follow(n)
 	case tea.KeyRunes:
@@ -56,8 +57,14 @@ func (m Model) handleHintKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		r := msg.Runes[0]
-		if r < '0' || r > '9' || (r == '0' && m.hintBuf == "") {
-			return m, nil // ignore non-digits and leading zeros
+		if r == '0' && m.hintBuf == "" {
+			return m, nil // numbers start at 1
+		}
+		if r < '0' || r > '9' {
+			// Changed your mind: leave hint mode and treat the key as a
+			// normal command, so "f" then "/" searches.
+			m.input = modeNormal
+			return m.handleNormalKey(msg)
 		}
 
 		total := len(m.links())

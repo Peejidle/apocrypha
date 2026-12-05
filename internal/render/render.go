@@ -80,6 +80,7 @@ func ToMarkdown(rawHTML, pageURL string, mode Mode) (Document, error) {
 	if err != nil {
 		return Document{}, fmt.Errorf("parsing HTML: %w", err)
 	}
+	dropControls(root)
 	doc.Links = numberLinks(root, baseURL(pageURL))
 
 	var opts []converter.ConvertOptionFunc
@@ -116,8 +117,20 @@ func newConverter() *converter.Converter {
 	))
 }
 
-// extract runs readability over the page. It reports false when readability
-// errors or finds no text, so the caller falls back to the full body.
+// minReaderShare is the smallest share of the page's words that reader
+// extraction must keep to be trusted. On real pages articles keep 80–95%,
+// while front pages and search results, where readability latches onto one
+// box, keep 1–50%: DuckDuckGo results 12%, lobste.rs 1%. Below this the
+// whole page is shown instead.
+const minReaderShare = 0.4
+
+// minWordsForShareCheck skips the share check on small pages, where a
+// header and footer can outweigh a short but genuine article.
+const minWordsForShareCheck = 200
+
+// extract runs readability over the page. It reports false, so the caller
+// falls back to the full body, when readability errors, finds no text, or
+// keeps too little of the page to be the main content.
 func extract(rawHTML, pageURL string) (art readability.Article, ok bool) {
 	// go-readability is a port of a large JS library; don't let a bug in it
 	// on some odd page take the whole browser down.
@@ -135,7 +148,40 @@ func extract(rawHTML, pageURL string) (art readability.Article, ok bool) {
 	if err != nil || strings.TrimSpace(art.TextContent) == "" {
 		return art, false
 	}
+	if total := bodyWords(rawHTML); total >= minWordsForShareCheck {
+		kept := len(strings.Fields(art.TextContent))
+		if float64(kept)/float64(total) < minReaderShare {
+			return art, false
+		}
+	}
 	return art, true
+}
+
+// bodyWords counts the words a reader would see in the page body, ignoring
+// scripts, styles and other non-text elements.
+func bodyWords(rawHTML string) int {
+	root, err := html.Parse(strings.NewReader(rawHTML))
+	if err != nil {
+		return 0
+	}
+	n := 0
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode {
+			switch node.Data {
+			case "script", "style", "noscript", "template", "svg", "head":
+				return
+			}
+		}
+		if node.Type == html.TextNode {
+			n += len(strings.Fields(node.Data))
+		}
+		for c := node.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return n
 }
 
 // domainOf returns the URL itself if it is an absolute http(s) URL, which is
@@ -147,6 +193,30 @@ func domainOf(pageURL string) string {
 		return ""
 	}
 	return u.String()
+}
+
+// dropControls removes form widgets whose text is not content: a <select>
+// would otherwise render as every option run together ("All Regions
+// Argentina Australia Austria …"). Forms are handled separately (i).
+func dropControls(root *html.Node) {
+	var doomed []*html.Node
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "select", "datalist", "textarea":
+				doomed = append(doomed, n)
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	for _, n := range doomed {
+		n.Parent.RemoveChild(n)
+	}
 }
 
 // baseURL parses pageURL for resolving relative links, or returns nil if it

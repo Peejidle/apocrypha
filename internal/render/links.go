@@ -118,7 +118,19 @@ func resolveHref(href string, base *url.URL) (string, bool) {
 	if base != nil {
 		u = base.ResolveReference(u)
 	}
-	return u.String(), true
+	return unwrapRedirect(u).String(), true
+}
+
+// unwrapRedirect returns the destination of a known click-tracking redirect,
+// so hints show and follow the real URL. DuckDuckGo's HTML results link
+// every hit through duckduckgo.com/l/?uddg=<destination>.
+func unwrapRedirect(u *url.URL) *url.URL {
+	if (u.Host == "duckduckgo.com" || strings.HasSuffix(u.Host, ".duckduckgo.com")) && u.Path == "/l/" {
+		if dest, err := url.Parse(u.Query().Get("uddg")); err == nil && dest.IsAbs() {
+			return dest
+		}
+	}
+	return u
 }
 
 // linkText is the human-readable label for a link: its text, else its

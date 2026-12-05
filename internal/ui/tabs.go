@@ -93,6 +93,7 @@ func (m *Model) activate(i int) tea.Cmd {
 	}
 	m.active = i
 	m.tab = m.tabs[i]
+	m.search = searchState{}
 	m.layout() // the tab bar appears or disappears with the second tab
 
 	m.vp.SetContent(m.tab.content)

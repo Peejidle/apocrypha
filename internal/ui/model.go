@@ -43,6 +43,7 @@ const (
 	modeURLBar                   // keys go to the URL bar
 	modeHint                     // typing a link number after f / F
 	modeTabList                  // choosing from the tab list (T)
+	modeSearch                   // typing an in-page search (/)
 )
 
 func (m inputMode) String() string {
@@ -53,6 +54,8 @@ func (m inputMode) String() string {
 		return "FOLLOW"
 	case modeTabList:
 		return "TABS"
+	case modeSearch:
+		return "SEARCH"
 	}
 	return "NORMAL"
 }
@@ -63,6 +66,9 @@ type Options struct {
 	Renderer *render.Renderer
 	// StartURL, if set, is opened as soon as the terminal size is known.
 	StartURL string
+	// SearchURL is the search engine template for bare words typed in the
+	// URL bar, with %s for the query. Empty means DuckDuckGo HTML.
+	SearchURL string
 }
 
 // Model is the root Bubble Tea model.
@@ -85,8 +91,13 @@ type Model struct {
 	hintNewTab   bool   // hint mode was entered with F
 	tabCursor    int    // highlighted row in the tab list
 
+	search       searchState // active in-page search, if any
+	searchOrigin int         // scroll position when / was pressed
+	searchURL    string      // search engine template
+
 	vp      viewport.Model
 	urlbar  textinput.Model
+	findbar textinput.Model
 	spinner spinner.Model
 
 	width, height int
@@ -103,14 +114,20 @@ func New(opts Options) Model {
 	ti.Placeholder = "URL"
 	ti.CharLimit = 4096
 
+	fb := textinput.New()
+	fb.Prompt = " /"
+	fb.CharLimit = 256
+
 	m := Model{
-		backend:  opts.Backend,
-		renderer: opts.Renderer,
-		keys:     defaultKeyMap(),
-		mode:     render.Reader,
-		urlbar:   ti,
-		spinner:  spinner.New(spinner.WithSpinner(spinner.MiniDot)),
-		startURL: opts.StartURL,
+		backend:   opts.Backend,
+		renderer:  opts.Renderer,
+		keys:      defaultKeyMap(),
+		mode:      render.Reader,
+		urlbar:    ti,
+		findbar:   fb,
+		searchURL: opts.SearchURL,
+		spinner:   spinner.New(spinner.WithSpinner(spinner.MiniDot)),
+		startURL:  opts.StartURL,
 	}
 	m.tabs = []*tab{m.newTab()}
 	m.tab = m.tabs[0]
@@ -161,13 +178,15 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		return m.handleRendered(msg)
 	}
 
-	// Anything else (cursor blinks, mainly) belongs to the URL bar.
-	if m.input == modeURLBar {
-		var c tea.Cmd
+	// Anything else (cursor blinks, mainly) belongs to the focused prompt.
+	var c tea.Cmd
+	switch m.input {
+	case modeURLBar:
 		m.urlbar, c = m.urlbar.Update(msg)
-		return m, c
+	case modeSearch:
+		m.findbar, c = m.findbar.Update(msg)
 	}
-	return m, nil
+	return m, c
 }
 
 // resize adapts the layout to a new terminal size and re-renders the active
@@ -185,6 +204,7 @@ func (m Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	m.vp.Width = msg.Width
 	m.layout()
 	m.urlbar.Width = max(msg.Width-24, 10)
+	m.findbar.Width = max(msg.Width-24, 10)
 
 	cmds := []tea.Cmd{m.rerender(m.tab)}
 	if m.startURL != "" {
@@ -201,8 +221,11 @@ func (m *Model) layout() {
 
 // handleKey routes a key press to the handler for the current input mode.
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.input == modeURLBar {
+	switch m.input {
+	case modeURLBar:
 		return m.handleURLBarKey(msg)
+	case modeSearch:
+		return m.handleSearchKey(msg)
 	}
 
 	// Keys that arrive in the same read (fast typing, a slow link) come as
@@ -213,11 +236,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		cur := m
 		var cmds []tea.Cmd
 		for i, r := range msg.Runes {
-			if cur.input == modeURLBar {
-				// An "o" earlier in the burst opened the URL bar: the rest
-				// is what the user typed into it.
+			if cur.input == modeURLBar || cur.input == modeSearch {
+				// An "o" or "/" earlier in the burst opened a prompt: the
+				// rest is what the user typed into it.
 				rest := tea.KeyMsg{Type: tea.KeyRunes, Runes: msg.Runes[i:]}
-				next, c := cur.handleURLBarKey(rest)
+				next, c := cur.handleKey(rest)
 				return next, tea.Batch(append(cmds, c)...)
 			}
 			next, c := cur.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
@@ -264,6 +287,12 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.openURLBar(false)
 	case key.Matches(msg, k.OpenTab):
 		return m, m.openURLBar(true)
+	case key.Matches(msg, k.Search):
+		return m, m.startSearch()
+	case key.Matches(msg, k.NextMatch):
+		m.nextMatch(+1)
+	case key.Matches(msg, k.PrevMatch):
+		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
 	case key.Matches(msg, k.CloseTab):
@@ -297,9 +326,12 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.navigate(m.tab, cur.URL, navReload)
 	case key.Matches(msg, k.Stop):
-		if m.tab.loading && m.tab.cancel != nil {
+		switch {
+		case m.tab.loading && m.tab.cancel != nil:
 			m.tab.cancel() // the command returns context.Canceled → "stopped"
-		} else {
+		case m.search.query != "":
+			m.clearSearch()
+		default:
 			m.clearMessage()
 		}
 	}
@@ -328,10 +360,15 @@ func (m Model) handleURLBarKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		m.input = modeNormal
 		m.urlbar.Blur()
-		if m.urlbarNewTab {
-			return m, m.openInNewTab(m.urlbar.Value())
+		target, err := browser.ResolveInput(m.urlbar.Value(), m.searchURL)
+		if err != nil {
+			m.setError(err)
+			return m, nil
 		}
-		return m, m.navigate(m.tab, m.urlbar.Value(), navPush)
+		if m.urlbarNewTab {
+			return m, m.openInNewTab(target)
+		}
+		return m, m.navigate(m.tab, target, navPush)
 	case tea.KeyCtrlC:
 		m.shutdown()
 		return m, tea.Quit
@@ -402,7 +439,7 @@ const welcomeMarkdown = `# Apocrypha
 
 A terminal web browser.
 
-Press **o** to open a URL.
+Press **o** to open a URL, or type words to search the web.
 
 | Key | Action |
 |-----|--------|
@@ -412,6 +449,7 @@ Press **o** to open a URL.
 | ctrl-d / ctrl-u | half page down / up |
 | space / ctrl-b | page down / up |
 | gg / G | top / bottom |
+| / n N | search in page, next / previous match |
 | H / L | back / forward |
 | gt / gT | next / previous tab |
 | T | list tabs |

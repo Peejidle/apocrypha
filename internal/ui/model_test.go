@@ -65,6 +65,7 @@ func newTestModel(t *testing.T) (Model, *fakeBackend) {
 	m := New(Options{Backend: fb, Renderer: render.NewRenderer("notty")})
 	// A blinking cursor schedules timers; tests don't need the animation.
 	m.urlbar.Cursor.SetMode(cursor.CursorStatic)
+	m.findbar.Cursor.SetMode(cursor.CursorStatic)
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	return m, fb
 }

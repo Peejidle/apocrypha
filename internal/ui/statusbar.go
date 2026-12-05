@@ -31,7 +31,7 @@ func (m Model) statusBar() string {
 	switch m.input {
 	case modeURLBar:
 		badge = openBadge.Render(m.input.String())
-	case modeHint, modeTabList:
+	case modeHint, modeTabList, modeSearch:
 		badge = hintBadge.Render(m.input.String())
 	default:
 		badge = normalBadge.Render(m.input.String())
@@ -73,8 +73,11 @@ func (m Model) statusBar() string {
 // bottomLine is the URL bar while it is open, otherwise the last message or
 // the page title.
 func (m Model) bottomLine() string {
-	if m.input == modeURLBar {
+	switch m.input {
+	case modeURLBar:
 		return m.urlbar.View()
+	case modeSearch:
+		return m.findbar.View() + "  " + dimText.Render(m.searchStatus())
 	}
 
 	var line string
@@ -85,6 +88,8 @@ func (m Model) bottomLine() string {
 		line = errText.Render(" error: " + oneLine(m.message))
 	case m.message != "":
 		line = " " + oneLine(m.message)
+	case m.search.query != "":
+		line = fmt.Sprintf(" /%s  %s", m.search.query, dimText.Render(m.searchStatus()+"   n/N next/prev · esc clear"))
 	case m.tab.page != nil:
 		line = dimText.Render(" " + m.pageTitle())
 	default:

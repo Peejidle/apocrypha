@@ -174,6 +174,7 @@ func (m Model) handleLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	m.search = searchState{} // a new page: the old search is meaningless
 	m.vp.SetContent(msg.content)
 	m.vp.SetYOffset(offset)
 	cmds := []tea.Cmd{m.windowTitle()}
@@ -235,6 +236,7 @@ func (m Model) handleRendered(msg renderedMsg) (tea.Model, tea.Cmd) {
 	t.content, t.contentWidth = msg.content, msg.width
 	if t == m.tab {
 		m.setContentKeepPosition(msg.content)
+		m.refreshSearch() // lines re-wrapped: find the matches again
 	}
 	return m, nil
 }

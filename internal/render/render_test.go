@@ -2,12 +2,14 @@ package render
 
 import (
 	"flag"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	readability "github.com/go-shiori/go-readability"
 )
 
 // update rewrites the golden files: go test ./internal/render -update
@@ -123,6 +125,22 @@ func TestToMarkdown(t *testing.T) {
 			wantLinks:     []string{"https://status.example.org/history"},
 		},
 		{
+			name:    "search results: reader falls back to the full page, redirects unwrapped",
+			fixture: "results.html",
+			pageURL: "https://html.duckduckgo.com/html/?q=lighthouse",
+			mode:    Reader,
+			// wantExtracted false: readability keeps only the infobox
+			contains: []string{"## Result 1:", "## Result 10:", "site10.example/page`[11]`"},
+			excludes: []string{"All Regions", "Argentina"}, // <select> options are not content
+			wantLinks: []string{
+				"https://en.wikipedia.org/wiki/Lighthouse",
+				"https://site1.example/page", "https://site2.example/page", "https://site3.example/page",
+				"https://site4.example/page", "https://site5.example/page", "https://site6.example/page",
+				"https://site7.example/page", "https://site8.example/page", "https://site9.example/page",
+				"https://site10.example/page",
+			},
+		},
+		{
 			name:    "empty document falls back without error",
 			fixture: "empty.html",
 			pageURL: base,
@@ -171,6 +189,28 @@ func TestToMarkdown(t *testing.T) {
 				t.Logf("markdown:\n%s", doc.Markdown)
 			}
 		})
+	}
+}
+
+// TestReaderShareFallback checks that the results fixture really exercises
+// the share check: readability on its own extracts something, but too
+// little of the page.
+func TestReaderShareFallback(t *testing.T) {
+	raw := readFixture(t, "results.html")
+	art, err := readability.FromReader(strings.NewReader(raw), &url.URL{Scheme: "https", Host: "html.duckduckgo.com"})
+	if err != nil || strings.TrimSpace(art.TextContent) == "" {
+		t.Fatalf("fixture no longer extracts at all (err=%v); it should extract the infobox", err)
+	}
+	share := float64(len(strings.Fields(art.TextContent))) / float64(bodyWords(raw))
+	if share >= minReaderShare {
+		t.Fatalf("readability keeps %.2f of the fixture; it must be below %.2f to test the fallback", share, minReaderShare)
+	}
+	if _, ok := extract(raw, "https://html.duckduckgo.com/html/"); ok {
+		t.Error("extract accepted a low-share extraction")
+	}
+	// The article fixture must still pass the check.
+	if _, ok := extract(readFixture(t, "article.html"), "https://example.com/"); !ok {
+		t.Error("extract rejected a genuine article")
 	}
 }
 

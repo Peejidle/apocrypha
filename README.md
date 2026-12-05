@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 3 of 8 (tabs). See [PLAN.md](PLAN.md).
+> **Status:** milestone 4 of 8 (search). See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -38,7 +38,7 @@ only for the session.
 
 | Key | Action |
 | --- | --- |
-| `o` | Open the URL bar (`enter` to go, `esc` to cancel). Scheme is optional. |
+| `o` | Open the URL bar (`enter` to go, `esc` to cancel). Scheme is optional; plain words search the web. |
 | `t` | Open the URL bar for a new tab |
 | `f` *N* | Follow link *N* (see [Link hints](#link-hints)) |
 | `F` *N* | Follow link *N* in a new tab |
@@ -46,6 +46,8 @@ only for the session.
 | `ctrl-d` / `ctrl-u` | Half page down / up |
 | `space` / `ctrl-b` | Page down / up (also `pgdn` / `pgup`, `ctrl-f`) |
 | `gg` / `G` | Top / bottom |
+| `/` | Search the page as you type (`enter` keep, `esc` cancel) |
+| `n` / `N` | Next / previous match (wraps); `esc` clears the highlight |
 | `H` / `L` | Back / forward (scroll position is restored) |
 | `gt` / `gT` | Next / previous tab (wraps around) |
 | `T` | Tab list: `j`/`k` move, `enter` switch, `x` close, `1`–`9` jump, `esc` back |
@@ -56,6 +58,20 @@ only for the session.
 
 Top of page is `gg` rather than `g` because `g` is a prefix, also used by
 `gt` / `gT`.
+
+## Search
+
+**The web:** type words in the URL bar. Input is treated as an address
+when it has a scheme, or is a single word that looks like a host (`go.dev`,
+`localhost:3000`, an IP). Everything else (`golang`, `rust borrow checker`,
+`3.14`) goes to DuckDuckGo's JavaScript-free results page. Result links
+point straight at their destination, not at DuckDuckGo's redirect.
+
+**The page:** `/` searches what is on screen as you type, highlights every
+match and jumps to the first one below where you are. Lowercase queries
+ignore case, while a capital letter makes the match exact (vim's
+smartcase). A match that a line wrap splits in two is not found. The search
+clears when you navigate or switch tabs.
 
 ## Tabs
 
@@ -115,7 +131,10 @@ Loading a page:
    pages are captured once they are built. It returns the final URL, title and
    serialized DOM.
 2. **Extract**: in reader mode, [go-readability] finds the main content.
-   If that fails or finds no text, the whole body is used.
+   If that fails, finds no text, or keeps under 40% of the page's words, the
+   whole body is used instead. Articles keep 80–95%, while front pages and
+   search results, where readability latches onto one box, keep far less.
+   Dropdowns (`<select>`) are removed, because their options aren't content.
 3. **Number links**: each `<a href>` is unwrapped, followed by a `[N]`
    marker (an inline code span, so it renders as a coloured badge), and its
    absolute URL is recorded in `Document.Links`.

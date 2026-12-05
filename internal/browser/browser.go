@@ -10,10 +10,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Page is the result of a navigation: the final URL after redirects, the
@@ -118,4 +121,69 @@ func DataDir() (string, error) {
 		return "", err
 	}
 	return dir, nil
+}
+
+// DefaultSearchURL is DuckDuckGo's JavaScript-free results page. %s is
+// replaced by the query-escaped search terms.
+const DefaultSearchURL = "https://html.duckduckgo.com/html/?q=%s"
+
+// ResolveInput decides what the user meant by URL-bar input: an address
+// (normalised as by NormalizeURL) or search terms, which are substituted
+// into searchURL (a template with one %s).
+//
+// It is an address if it has a scheme, or is a single word that looks like a
+// host: it contains a dot and ends in a plausible TLD ("go.dev",
+// "example.com/path"), or is localhost / an IP / has a :port. Anything else
+// ("golang", "rust borrow checker") is a search.
+func ResolveInput(input, searchURL string) (string, error) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return "", ErrEmptyURL
+	}
+	if looksLikeAddress(s) {
+		return NormalizeURL(s)
+	}
+	if searchURL == "" {
+		searchURL = DefaultSearchURL
+	}
+	return strings.Replace(searchURL, "%s", url.QueryEscape(s), 1), nil
+}
+
+func looksLikeAddress(s string) bool {
+	if strings.Contains(s, "://") || s == "about:blank" {
+		return true
+	}
+	if strings.ContainsAny(s, " \t") {
+		return false
+	}
+	host := s
+	if i := strings.IndexAny(host, "/?#"); i >= 0 {
+		host = host[:i]
+	}
+	if isLocal(host) {
+		return true
+	}
+	if h, port, ok := strings.Cut(host, ":"); ok {
+		if _, err := strconv.Atoi(port); err != nil {
+			return false // "foo:bar" is not host:port
+		}
+		host = h
+	}
+	if net.ParseIP(strings.Trim(host, "[]")) != nil {
+		return true
+	}
+	dot := strings.LastIndexByte(host, '.')
+	if dot <= 0 {
+		return false
+	}
+	tld := host[dot+1:]
+	if len(tld) < 2 {
+		return false
+	}
+	for _, r := range tld {
+		if !unicode.IsLetter(r) {
+			return false // "3.14" or "v1.2" are not hosts
+		}
+	}
+	return true
 }
