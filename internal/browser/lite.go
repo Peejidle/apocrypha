@@ -41,7 +41,20 @@ func (l *Lite) Name() string { return "lite" }
 // Close implements Backend. The lite backend holds nothing that needs closing.
 func (l *Lite) Close() error { return nil }
 
-// Navigate implements Backend.
+// NewSession implements Backend. Lite sessions are stateless apart from the
+// shared cookie jar, so every tab can use the same client.
+func (l *Lite) NewSession() Session { return liteSession{l} }
+
+// liteSession adapts Lite to the Session interface.
+type liteSession struct{ l *Lite }
+
+func (s liteSession) Navigate(ctx context.Context, rawURL string) (*Page, error) {
+	return s.l.Navigate(ctx, rawURL)
+}
+
+func (s liteSession) Close() error { return nil }
+
+// Navigate fetches rawURL. It is what every lite session calls.
 func (l *Lite) Navigate(ctx context.Context, rawURL string) (*Page, error) {
 	if rawURL == "about:blank" {
 		return &Page{URL: rawURL, HTML: "<html><body></body></html>"}, nil

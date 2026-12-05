@@ -40,7 +40,7 @@ func TestLinkHints(t *testing.T) {
 		{name: "esc cancels", links: 25, input: []tea.Msg{keys("f"), keys("1"), esc}, wantMode: modeNormal},
 		{name: "letters are ignored", links: 3, input: []tea.Msg{keys("f"), keys("x")}, wantMode: modeHint},
 		{name: "burst f2 in one read", links: 3, input: []tea.Msg{keys("f2")}, wantURL: "https://start.test/p2"},
-		{name: "F follows in this tab for now", links: 3, input: []tea.Msg{keys("F"), keys("1")}, wantURL: "https://start.test/p1", wantView: "tabs aren't implemented yet"},
+		{name: "F opens a new tab", links: 3, input: []tea.Msg{keys("F"), keys("1")}, wantURL: "https://start.test/p1", wantView: "tab 2/2"},
 		{name: "page without links", links: 0, input: []tea.Msg{keys("f")}, wantMode: modeNormal, wantView: "no links on this page"},
 	}
 

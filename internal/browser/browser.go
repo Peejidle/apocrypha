@@ -24,17 +24,30 @@ type Page struct {
 	HTML  string
 }
 
-// Backend loads pages. Implementations must be safe to call from multiple
-// goroutines, because the UI issues each navigation from its own tea.Cmd.
+// Backend creates browsing sessions. There is one Session per tab, so that
+// each tab has its own page state (in Chromium, its own page target) while
+// sharing cookies with the others.
 type Backend interface {
-	// Navigate loads rawURL and returns the resulting page. The context
-	// bounds the whole operation, including waiting for the page to settle.
-	Navigate(ctx context.Context, rawURL string) (*Page, error)
+	// NewSession returns a session for a new tab. It must be cheap: any
+	// expensive setup (starting Chromium) happens on first navigation.
+	NewSession() Session
 
 	// Name is a short label for the status bar, e.g. "chromium" or "lite".
 	Name() string
 
-	// Close releases resources (for rod, the Chromium process).
+	// Close releases everything, including any sessions still open.
+	Close() error
+}
+
+// Session is one tab's connection to the backend. Implementations must be
+// safe to call from multiple goroutines, because the UI issues each
+// navigation from its own tea.Cmd; a session serialises its own navigations.
+type Session interface {
+	// Navigate loads rawURL and returns the resulting page. The context
+	// bounds the whole operation, including waiting for the page to settle.
+	Navigate(ctx context.Context, rawURL string) (*Page, error)
+
+	// Close releases the session's resources (for rod, its page target).
 	Close() error
 }
 

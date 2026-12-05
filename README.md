@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 2 of 8 (link hints). See [PLAN.md](PLAN.md).
+> **Status:** milestone 3 of 8 (tabs). See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -39,19 +39,32 @@ only for the session.
 | Key | Action |
 | --- | --- |
 | `o` | Open the URL bar (`enter` to go, `esc` to cancel). Scheme is optional. |
+| `t` | Open the URL bar for a new tab |
 | `f` *N* | Follow link *N* (see [Link hints](#link-hints)) |
-| `F` *N* | Follow link *N* in a new tab (until tabs land in milestone 3, opens in the current tab) |
+| `F` *N* | Follow link *N* in a new tab |
 | `j` / `k`, `↓` / `↑` | Scroll one line |
 | `ctrl-d` / `ctrl-u` | Half page down / up |
 | `space` / `ctrl-b` | Page down / up (also `pgdn` / `pgup`, `ctrl-f`) |
 | `gg` / `G` | Top / bottom |
 | `H` / `L` | Back / forward (scroll position is restored) |
+| `gt` / `gT` | Next / previous tab (wraps around) |
+| `T` | Tab list: `j`/`k` move, `enter` switch, `x` close, `1`–`9` jump, `esc` back |
+| `x` | Close tab (closing the last one leaves a blank tab, not a quit) |
 | `r` | Reload |
 | `esc` | Stop loading; dismiss a message |
 | `q`, `ctrl-c` | Quit |
 
-Top of page is `gg` rather than `g` because `g` is a prefix: `gt` / `gT` will
-switch tabs.
+Top of page is `gg` rather than `g` because `g` is a prefix, also used by
+`gt` / `gT`.
+
+## Tabs
+
+New tabs (`t`, `F`) open right after the current one and take focus. Once
+there is more than one tab, a tab bar appears at the top. Each tab has its
+own history and scroll position, and on the Chromium backend its own page
+target. Cookies are shared across tabs. Tabs keep loading in the background
+while you are elsewhere, and a background failure is reported as
+`tab 3: …`.
 
 ## Link hints
 
@@ -87,11 +100,11 @@ They show up here.
 
 ```
 cmd/apoc            flags, wiring
-internal/browser    Backend interface
+internal/browser    Backend (factory) and Session (one per tab) interfaces
   ├─ rod.go         headless Chromium via go-rod, persistent profile
   └─ lite.go        net/http + cookie jar (--lite)
 internal/render     HTML → Markdown → ANSI (pure, fixture-tested)
-internal/ui         Bubble Tea model, status bar, history, keys
+internal/ui         Bubble Tea model: nav, tabs, hints, status bar, keys
 testdata/           HTML fixtures and golden Markdown
 ```
 

@@ -31,7 +31,7 @@ func (m Model) statusBar() string {
 	switch m.input {
 	case modeURLBar:
 		badge = openBadge.Render(m.input.String())
-	case modeHint:
+	case modeHint, modeTabList:
 		badge = hintBadge.Render(m.input.String())
 	default:
 		badge = normalBadge.Render(m.input.String())
@@ -50,7 +50,7 @@ func (m Model) statusBar() string {
 	right := state +
 		segStyle.Render(m.mode.String()) +
 		segStyle.Render(m.backend.Name()) +
-		segStyle.Render(fmt.Sprintf("tab %d/%d", 1, 1))
+		segStyle.Render(fmt.Sprintf("tab %d/%d", m.active+1, len(m.tabs)))
 
 	// While loading, show where we are going rather than where we were.
 	url := "about:welcome"

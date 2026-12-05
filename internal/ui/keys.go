@@ -10,6 +10,9 @@ import "github.com/charmbracelet/bubbles/key"
 // tabs later), handled in handleNormalKey.
 type keyMap struct {
 	Open      key.Binding
+	OpenTab   key.Binding
+	CloseTab  key.Binding
+	TabList   key.Binding
 	Follow    key.Binding
 	FollowTab key.Binding
 	Down      key.Binding
@@ -29,6 +32,9 @@ type keyMap struct {
 func defaultKeyMap() keyMap {
 	return keyMap{
 		Open:      key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "open URL")),
+		OpenTab:   key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "open URL in new tab")),
+		CloseTab:  key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "close tab")),
+		TabList:   key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "list tabs")),
 		Follow:    key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "follow link")),
 		FollowTab: key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "follow link in new tab")),
 		Down:      key.NewBinding(key.WithKeys("j", "down"), key.WithHelp("j", "down")),

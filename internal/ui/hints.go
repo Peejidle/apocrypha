@@ -90,12 +90,10 @@ func (m *Model) follow(n int) tea.Cmd {
 		return nil
 	}
 
-	cmd := m.navigate(link.URL, navPush)
 	if m.hintNewTab {
-		// Tabs arrive in milestone 3; until then F behaves like f.
-		m.setInfo("tabs aren't implemented yet: opened in this tab")
+		return m.openInNewTab(link.URL)
 	}
-	return cmd
+	return m.navigate(m.tab, link.URL, navPush)
 }
 
 // browsable reports whether a URL scheme can be loaded as a page, as opposed

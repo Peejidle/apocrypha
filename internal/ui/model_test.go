@@ -26,6 +26,16 @@ type fakeBackend struct {
 func (f *fakeBackend) Name() string { return "fake" }
 func (f *fakeBackend) Close() error { return nil }
 
+func (f *fakeBackend) NewSession() browser.Session { return fakeSession{f} }
+
+// fakeSession forwards to the backend, which records every call.
+type fakeSession struct{ f *fakeBackend }
+
+func (s fakeSession) Navigate(ctx context.Context, u string) (*browser.Page, error) {
+	return s.f.Navigate(ctx, u)
+}
+func (s fakeSession) Close() error { return nil }
+
 func (f *fakeBackend) Navigate(_ context.Context, u string) (*browser.Page, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, u)
@@ -88,6 +98,27 @@ func send(t *testing.T, m Model, msg tea.Msg) Model {
 		}
 	}
 	return m
+}
+
+// runLoad executes a navigate command by hand and returns its loadedMsg.
+// navigate may return a batch (load + spinner tick) or, when the spinner is
+// already running, the bare load command.
+func runLoad(t *testing.T, c tea.Cmd) tea.Msg {
+	t.Helper()
+	cmds := []tea.Cmd{c}
+	if batch, ok := c().(tea.BatchMsg); ok {
+		cmds = batch
+	}
+	for _, sub := range cmds {
+		if sub == nil {
+			continue
+		}
+		if msg, ok := sub().(loadedMsg); ok {
+			return msg
+		}
+	}
+	t.Fatal("no loadedMsg produced")
+	return nil
 }
 
 func keys(s string) tea.KeyMsg {
@@ -184,29 +215,11 @@ func TestStaleResultsAreDropped(t *testing.T) {
 
 	// Start two navigations without running their commands, then deliver
 	// the results out of order: the first (stale) one must be ignored.
-	first := m.navigate("slow.test", navPush)
-	second := m.navigate("fast.test", navPush)
+	first := m.navigate(m.tab, "slow.test", navPush)
+	second := m.navigate(m.tab, "fast.test", navPush)
 
-	// navigate may return a batch (load + spinner tick) or, when the
-	// spinner is already running, the bare load command.
-	runLoad := func(c tea.Cmd) tea.Msg {
-		cmds := []tea.Cmd{c}
-		if batch, ok := c().(tea.BatchMsg); ok {
-			cmds = batch
-		}
-		for _, sub := range cmds {
-			if sub == nil {
-				continue
-			}
-			if msg, ok := sub().(loadedMsg); ok {
-				return msg
-			}
-		}
-		t.Fatal("no loadedMsg produced")
-		return nil
-	}
-	m = send(t, m, runLoad(second))
-	m = send(t, m, runLoad(first))
+	m = send(t, m, runLoad(t, second))
+	m = send(t, m, runLoad(t, first))
 
 	if got := currentURL(m); got != "https://fast.test" {
 		t.Errorf("current = %q, want the later navigation", got)
