@@ -134,7 +134,7 @@ func (m *Model) load(t *tab, label string, kind navKind, fetch func(context.Cont
 			}
 			return loadErrMsg{tabID: id, seq: seq, err: err}
 		}
-		doc, err := render.ToMarkdown(page.HTML, page.URL, mode)
+		doc, err := render.ToMarkdown(page.HTML, page.URL, render.Options{Mode: mode})
 		if err != nil {
 			return loadErrMsg{tabID: id, seq: seq, err: err}
 		}

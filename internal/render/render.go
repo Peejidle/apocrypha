@@ -57,18 +57,28 @@ type Document struct {
 	Markdown string
 	// Links lists the page's followable links in hint-number order.
 	Links []Link
+	// Images lists the page's images in document order.
+	Images []Image
 	// Extracted reports whether reader extraction succeeded. It is false in
 	// Full mode and when Reader mode fell back to the whole body.
 	Extracted bool
 }
 
+// Options control conversion.
+type Options struct {
+	Mode Mode
+	// ImageSlots puts a slot paragraph (SlotToken) before each standalone
+	// image, where the UI can draw the picture.
+	ImageSlots bool
+}
+
 // ToMarkdown converts a page's HTML to Markdown. pageURL is used to resolve
 // relative links and may be empty.
-func ToMarkdown(rawHTML, pageURL string, mode Mode) (Document, error) {
+func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	var doc Document
 	content := rawHTML
 
-	if mode == Reader {
+	if opts.Mode == Reader {
 		if art, ok := extract(rawHTML, pageURL); ok {
 			content = art.Content
 			doc.Title = strings.TrimSpace(art.Title)
@@ -80,15 +90,12 @@ func ToMarkdown(rawHTML, pageURL string, mode Mode) (Document, error) {
 	if err != nil {
 		return Document{}, fmt.Errorf("parsing HTML: %w", err)
 	}
+	base := baseURL(pageURL)
 	dropControls(root)
-	doc.Links = numberLinks(root, baseURL(pageURL))
+	doc.Images = rewriteMedia(root, base, opts.ImageSlots)
+	doc.Links = numberLinks(root, base)
 
-	var opts []converter.ConvertOptionFunc
-	if base := domainOf(pageURL); base != "" {
-		// Still needed for image sources.
-		opts = append(opts, converter.WithDomain(base))
-	}
-	out, err := newConverter().ConvertNode(root, opts...)
+	out, err := newConverter().ConvertNode(root)
 	if err != nil {
 		return Document{}, fmt.Errorf("converting to markdown: %w", err)
 	}
@@ -182,17 +189,6 @@ func bodyWords(rawHTML string) int {
 	}
 	walk(root)
 	return n
-}
-
-// domainOf returns the URL itself if it is an absolute http(s) URL, which is
-// what html-to-markdown's WithDomain needs to resolve relative links against
-// the page's path, or "" otherwise.
-func domainOf(pageURL string) string {
-	u, err := url.Parse(pageURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return ""
-	}
-	return u.String()
 }
 
 // dropControls removes form widgets whose text is not content: a <select>

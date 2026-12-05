@@ -8,7 +8,7 @@ Lighthouses use Fresnel lenses.`[5]`
 
 Toggle menu Back to top
 
-![Tower at dusk](https://example.com/img/tower.jpg)`[6]`
+*\[img: Tower at dusk]*`[6]`
 
 ```
 see apoc(1)[7]

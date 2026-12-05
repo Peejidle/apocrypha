@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 )
 
@@ -22,6 +23,7 @@ type fakeBackend struct {
 	pages   map[string]string // url → body text
 	calls   []string
 	submits []browser.Submission
+	ran     []string // external programs started
 }
 
 func (f *fakeBackend) Name() string { return "fake" }
@@ -79,10 +81,20 @@ func (f *fakeBackend) Submit(_ context.Context, sub browser.Submission) (*browse
 	return &browser.Page{URL: "https://result.test/", Title: "Result", HTML: "<html><body>" + echo + "</body></html>"}, nil
 }
 
+// launch records an external program instead of starting it.
+func (f *fakeBackend) launch(name string, args ...string) error {
+	f.ran = append(f.ran, name+" "+strings.Join(args, " "))
+	return nil
+}
+
 func newTestModel(t *testing.T) (Model, *fakeBackend) {
 	t.Helper()
 	fb := &fakeBackend{pages: map[string]string{}}
-	m := New(Options{Backend: fb, Renderer: render.NewRenderer("notty")})
+	m := New(Options{
+		Backend:  fb,
+		Renderer: render.NewRenderer("notty"),
+		Launcher: media.Launcher{Start: fb.launch},
+	})
 	// A blinking cursor schedules timers; tests don't need the animation.
 	m.urlbar.Cursor.SetMode(cursor.CursorStatic)
 	m.findbar.Cursor.SetMode(cursor.CursorStatic)

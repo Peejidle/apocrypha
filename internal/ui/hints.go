@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 )
 
@@ -92,15 +93,37 @@ func (m *Model) follow(n int) tea.Cmd {
 		m.setError(fmt.Errorf("no link %d", n))
 		return nil
 	}
-	if u, err := url.Parse(link.URL); err != nil || !browsable(u.Scheme) {
-		m.setError(fmt.Errorf("can't open %s here", link.URL))
+	return m.open(link.URL, m.hintNewTab)
+}
+
+// open goes to target, wherever it belongs: video to mpv, mailto: and other
+// non-web schemes to the desktop's handler, pages to this tab or a new one.
+func (m *Model) open(target string, newTab bool) tea.Cmd {
+	if media.IsVideo(target) {
+		if err := m.launcher.PlayVideo(target); err != nil {
+			m.setError(fmt.Errorf("playing video: %w", err))
+		} else {
+			m.setInfo("playing in mpv: " + target)
+		}
 		return nil
 	}
-
-	if m.hintNewTab {
-		return m.openInNewTab(link.URL)
+	if u, err := url.Parse(target); err == nil && u.Scheme != "" && !browsable(u.Scheme) {
+		m.openExternal(target)
+		return nil
 	}
-	return m.navigate(m.tab, link.URL, navPush)
+	if newTab {
+		return m.openInNewTab(target)
+	}
+	return m.navigate(m.tab, target, navPush)
+}
+
+// openExternal hands target to xdg-open.
+func (m *Model) openExternal(target string) {
+	if err := m.launcher.OpenExternal(target); err != nil {
+		m.setError(fmt.Errorf("opening externally: %w", err))
+		return
+	}
+	m.setInfo("opened externally: " + target)
 }
 
 // browsable reports whether a URL scheme can be loaded as a page, as opposed

@@ -18,9 +18,10 @@ type Link struct {
 	Text string // visible text, for previews; may be empty
 }
 
-// citation matches link text that is already a bracketed marker, such as
-// Wikipedia's footnote references "[12]" or "[note 3]".
-var citation = regexp.MustCompile(`^\[[^\]]{1,12}\]$`)
+// citation matches link text that is already a footnote marker, such as
+// Wikipedia's "[12]", "[a]", "[note 3]" or "[nb 2]". It must not match other
+// bracketed labels like "[video: Vimeo]".
+var citation = regexp.MustCompile(`^\[(\d{1,4}|[a-z]{1,2}|(note|nb|n|lower-alpha) ?\d{1,3})\]$`)
 
 // numberLinks rewrites every followable <a href> under root in place: the
 // anchor is unwrapped (its contents stay) and a hint marker [N] is appended.

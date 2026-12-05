@@ -2,6 +2,7 @@ package render
 
 import (
 	"flag"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func TestToMarkdown(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			doc, err := ToMarkdown(readFixture(t, tt.fixture), tt.pageURL, tt.mode)
+			doc, err := ToMarkdown(readFixture(t, tt.fixture), tt.pageURL, Options{Mode: tt.mode})
 			if err != nil {
 				t.Fatalf("ToMarkdown: %v", err)
 			}
@@ -225,7 +226,7 @@ func TestGolden(t *testing.T) {
 		for _, mode := range []Mode{Reader, Full} {
 			name := strings.TrimSuffix(filepath.Base(path), ".html") + "." + mode.String()
 			t.Run(name, func(t *testing.T) {
-				doc, err := ToMarkdown(readFixture(t, filepath.Base(path)), "https://example.com/blog/post", mode)
+				doc, err := ToMarkdown(readFixture(t, filepath.Base(path)), "https://example.com/blog/post", Options{Mode: mode})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -252,7 +253,7 @@ func TestGolden(t *testing.T) {
 }
 
 func TestRender(t *testing.T) {
-	article, err := ToMarkdown(readFixture(t, "article.html"), "https://example.com/", Reader)
+	article, err := ToMarkdown(readFixture(t, "article.html"), "https://example.com/", Options{Mode: Reader})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,5 +291,124 @@ func TestRender(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMedia(t *testing.T) {
+	raw := readFixture(t, "media.html")
+	const page = "https://example.com/gallery/"
+
+	t.Run("images", func(t *testing.T) {
+		doc, err := ToMarkdown(raw, page, Options{Mode: Full})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests := []struct {
+			alt, src string
+			slot     bool
+		}{
+			{"The tower at dusk", "https://example.com/img/tower.jpg", true}, // own figure
+			{"granite icon", "https://example.com/icons/granite.png", false}, // inline in a sentence
+			{"Fresnel lens", "https://example.com/img/lens-lazy.jpg", true},  // lazy data-src beats a data: placeholder
+			{"", "https://example.com/img/keeper-800.jpg", true},             // first srcset candidate
+			{"RSS", "https://example.com/icons/rss.png", false},              // declared icon-sized
+		}
+		if len(doc.Images) != len(tests) {
+			t.Fatalf("got %d images: %+v", len(doc.Images), doc.Images)
+		}
+		for i, tt := range tests {
+			img := doc.Images[i]
+			if img.N != i+1 || img.Alt != tt.alt || img.Src != tt.src || img.Slot != tt.slot {
+				t.Errorf("image %d = %+v, want alt=%q src=%q slot=%v", i+1, img, tt.alt, tt.src, tt.slot)
+			}
+		}
+		for _, s := range []string{
+			`*\[img: The tower at dusk]*`,
+			`granite *\[img: granite icon]* from`,
+			`*\[img: Fresnel lens]*` + "`[1]`", // a linked image keeps its hint
+			`*\[img]*`,
+		} {
+			if !strings.Contains(doc.Markdown, s) {
+				t.Errorf("markdown missing %q:\n%s", s, doc.Markdown)
+			}
+		}
+		if strings.Contains(doc.Markdown, "IMGSLOT") || strings.Contains(doc.Markdown, "](") {
+			t.Errorf("slots off: no tokens or image links expected:\n%s", doc.Markdown)
+		}
+	})
+
+	t.Run("slots", func(t *testing.T) {
+		doc, err := ToMarkdown(raw, page, Options{Mode: Full, ImageSlots: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var slots []int
+		for _, line := range strings.Split(doc.Markdown, "\n") {
+			if n, ok := ParseSlot(line); ok {
+				slots = append(slots, n)
+			}
+		}
+		if fmt.Sprint(slots) != "[1 3 4]" {
+			t.Errorf("slot lines for images %v, want [1 3 4]:\n%s", slots, doc.Markdown)
+		}
+		// The placeholder text stays under the slot, as a caption.
+		if !strings.Contains(doc.Markdown, "IMGSLOT:1\n\n*\\[img: The tower at dusk]*") {
+			t.Errorf("slot not right above its placeholder:\n%s", doc.Markdown)
+		}
+	})
+
+	t.Run("players become followable links", func(t *testing.T) {
+		doc, err := ToMarkdown(raw, page, Options{Mode: Full})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, l := range doc.Links {
+			got = append(got, l.Text+" → "+l.URL)
+		}
+		want := []string{
+			"[img: Fresnel lens] → https://example.com/gallery/lens",
+			"[video: Storm footage] → https://example.com/media/storm.mp4",
+			"[audio: foghorn.ogg] → https://example.com/media/foghorn.ogg",
+			"[video: YouTube] → https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+			"[video: Vimeo] → https://vimeo.com/76979871",
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("links:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+		if strings.Contains(doc.Markdown, "ads.example") {
+			t.Error("unknown iframes should be dropped")
+		}
+	})
+}
+
+func TestParseSlot(t *testing.T) {
+	tests := []struct {
+		line string
+		n    int
+		ok   bool
+	}{
+		{"IMGSLOT:3", 3, true},
+		{"    IMGSLOT:12   ", 12, true},
+		{"IMGSLOT:0", 0, false},
+		{"see IMGSLOT:3", 0, false},
+		{"IMGSLOT:x", 0, false},
+	}
+	for _, tt := range tests {
+		n, ok := ParseSlot(tt.line)
+		if n != tt.n || ok != tt.ok {
+			t.Errorf("ParseSlot(%q) = %d, %v", tt.line, n, ok)
+		}
+	}
+}
+
+func TestCitationPattern(t *testing.T) {
+	for s, want := range map[string]bool{
+		"[1]": true, "[123]": true, "[a]": true, "[note 3]": true, "[nb 2]": true,
+		"[video: Vimeo]": false, "[img: x]": false, "[edit]": false, "[citation needed]": false, "[]": false,
+	} {
+		if got := citation.MatchString(s); got != want {
+			t.Errorf("citation(%q) = %v, want %v", s, got, want)
+		}
 	}
 }

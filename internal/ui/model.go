@@ -29,6 +29,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 )
 
@@ -74,6 +75,8 @@ type Options struct {
 	// SearchURL is the search engine template for bare words typed in the
 	// URL bar, with %s for the query. Empty means DuckDuckGo HTML.
 	SearchURL string
+	// Launcher starts mpv and xdg-open. The zero value runs them for real.
+	Launcher media.Launcher
 }
 
 // Model is the root Bubble Tea model.
@@ -99,6 +102,8 @@ type Model struct {
 	search       searchState // active in-page search, if any
 	searchOrigin int         // scroll position when / was pressed
 	searchURL    string      // search engine template
+
+	launcher media.Launcher
 
 	formEd     formEditor  // the form being filled in (i)
 	cursorMode cursor.Mode // for text fields; tests make it static
@@ -135,6 +140,7 @@ func New(opts Options) Model {
 		findbar:    fb,
 		searchURL:  opts.SearchURL,
 		cursorMode: cursor.CursorBlink,
+		launcher:   opts.Launcher,
 		spinner:    spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		startURL:   opts.StartURL,
 	}
@@ -313,6 +319,12 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.External):
+		if m.tab.page == nil {
+			m.setInfo("no page to open")
+			return m, nil
+		}
+		m.openExternal(m.tab.page.URL)
 	case key.Matches(msg, k.FillForm):
 		return m, m.openForms()
 	case key.Matches(msg, k.CloseTab):
@@ -385,10 +397,7 @@ func (m Model) handleURLBarKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.setError(err)
 			return m, nil
 		}
-		if m.urlbarNewTab {
-			return m, m.openInNewTab(target)
-		}
-		return m, m.navigate(m.tab, target, navPush)
+		return m, m.open(target, m.urlbarNewTab)
 	case tea.KeyCtrlC:
 		m.shutdown()
 		return m, tea.Quit
@@ -479,6 +488,7 @@ Press **o** to open a URL, or type words to search the web.
 | gt / gT | next / previous tab |
 | T | list tabs |
 | i | fill in a form |
+| O | open page in your web browser |
 | x | close tab |
 | r | reload |
 | esc | stop loading |

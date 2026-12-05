@@ -87,15 +87,60 @@ func TestHintMarkersAreRendered(t *testing.T) {
 	}
 }
 
-func TestNonWebLinksAreRefused(t *testing.T) {
+func TestLinksOpenInTheRightPlace(t *testing.T) {
+	tests := []struct {
+		name    string
+		href    string
+		keys    string
+		wantRan string // external program, "" for none
+		wantNav int    // backend calls after the initial load
+		wantMsg string
+	}{
+		{"mailto goes to xdg-open", "mailto:a@b.test", "f1", "xdg-open mailto:a@b.test", 0, "opened externally"},
+		{"youtube plays in mpv", "https://www.youtube.com/watch?v=abc", "f1", "mpv --force-window=immediate -- https://www.youtube.com/watch?v=abc", 0, "playing in mpv"},
+		{"F on a video also plays, without a new tab", "https://example.com/clip.webm", "F1", "mpv --force-window=immediate -- https://example.com/clip.webm", 0, "playing in mpv"},
+		{"ordinary page navigates", "https://example.com/page", "f1", "", 1, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, fb := newTestModel(t)
+			fb.pages["https://start.test"] = `<a href="` + tt.href + `">go</a>`
+			m = open(t, m, "start.test")
+			m = send(t, m, keys(tt.keys))
+			if got := strings.Join(fb.ran, "|"); got != tt.wantRan {
+				t.Errorf("ran %q, want %q", got, tt.wantRan)
+			}
+			if got := len(fb.calls) - 1; got != tt.wantNav {
+				t.Errorf("navigations = %d, want %d", got, tt.wantNav)
+			}
+			if len(m.tabs) != 1 {
+				t.Errorf("tabs = %d", len(m.tabs))
+			}
+			if tt.wantMsg != "" && !strings.Contains(m.View(), tt.wantMsg) {
+				t.Errorf("view missing %q", tt.wantMsg)
+			}
+		})
+	}
+}
+
+func TestOpenPageExternally(t *testing.T) {
 	m, fb := newTestModel(t)
-	fb.pages["https://start.test"] = `<a href="mailto:a@b.test">mail us</a>`
-	m = open(t, m, "start.test")
-	m = send(t, m, keys("f1"))
-	if !strings.Contains(m.View(), "can't open mailto:a@b.test") {
-		t.Errorf("expected refusal:\n%s", m.View())
+	m = send(t, m, keys("O"))
+	if len(fb.ran) != 0 || !strings.Contains(m.View(), "no page to open") {
+		t.Errorf("O with no page: ran %v", fb.ran)
 	}
-	if len(fb.calls) != 1 {
-		t.Errorf("backend called for mailto: %v", fb.calls)
+	m = open(t, m, "example.com/a")
+	m = send(t, m, keys("O"))
+	if got := strings.Join(fb.ran, "|"); got != "xdg-open https://example.com/a" {
+		t.Errorf("ran %q", got)
 	}
+}
+
+func TestURLBarVideoPlaysInMPV(t *testing.T) {
+	m, fb := newTestModel(t)
+	m = open(t, m, "youtu.be/abc")
+	if got := strings.Join(fb.ran, "|"); got != "mpv --force-window=immediate -- https://youtu.be/abc" || len(fb.calls) != 0 {
+		t.Errorf("ran %q, calls %v", got, fb.calls)
+	}
+	_ = m
 }
