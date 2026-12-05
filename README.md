@@ -119,6 +119,12 @@ when it has a scheme, or is a single word that looks like a host (`go.dev`,
 `3.14`) goes to DuckDuckGo's JavaScript-free results page. Result links
 point straight at their destination, not at DuckDuckGo's redirect.
 
+**Pages you've visited:** the URL bar completes addresses from your
+bookmarks and history as you type, with the rest shown greyed out (type
+`go.dev/d` and it offers `go.dev/doc/effective_go`). `tab` accepts the
+completion, `↑`/`↓` pick another, and enter opens what you actually typed.
+Search result pages aren't offered.
+
 **The page:** `/` searches what is on screen as you type, highlights every
 match and jumps to the first one below where you are. Lowercase queries
 ignore case, while a capital letter makes the match exact (vim's
@@ -287,6 +293,7 @@ cp config.example.toml ~/.config/apocrypha/config.toml
 start_page    = "https://lobste.rs"   # opened when no URL is given
 search_engine = "brave"               # or a URL with %s for the query
 images        = false                 # start with inline images off
+history       = false                 # don't keep a history
 
 [style]
 max_width = 100                       # longest line; wider windows centre the text
@@ -424,6 +431,10 @@ Chromium allows only one browser per profile. If you start a second `apoc`
 while one is already running, the second uses a temporary profile, deleted
 when it exits, and the status bar shows `chromium (temp profile)`. It works
 normally, but without your saved cookies and logins.
+
+Visited pages are listed in `~/.local/share/apocrypha/history` (the last
+2,000, most recent first), for URL-bar completion. Delete the file to clear
+it, or set `history = false` to stop keeping one.
 
 By default the colours come from your terminal's own palette, so they match
 its colour scheme. See [Styling](#styling) to change them.

@@ -16,12 +16,17 @@ search_engine = "duckduckgo"
 # toggles them).
 # images = true
 
+# Keep a history of visited pages (~/.local/share/apocrypha/history), so the
+# URL bar can complete addresses. Delete that file to clear it.
+# history = true
+
 # Search shortcuts: type "pkg slices" in the URL bar to search pkg.go.dev
 # instead of the search engine. Built in: pkg (Go packages), mdn, rs
 # (docs.rs), py (Python docs), arch (Arch wiki), wiki (Wikipedia), gh
-# (GitHub), so (Stack Overflow; through DuckDuckGo). Add your own here, override a built-in, or
-# remove one with "". %s is where the rest of what you typed goes; a URL
-# without %s is an alias for typing the word on its own.
+# (GitHub), so (Stack Overflow; through DuckDuckGo). Add your own here,
+# override a built-in, or remove one with "". %s is where the rest of what
+# you typed goes; a URL without %s is an alias for typing the word on its
+# own.
 [shortcuts]
 # godoc = "https://go.dev/search?q=%s"
 # home  = "https://github.com/Peejidle"

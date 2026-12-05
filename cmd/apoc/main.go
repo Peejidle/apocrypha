@@ -73,6 +73,12 @@ func run() error {
 	if err != nil {
 		warnings = append(warnings, err)
 	}
+	var history *config.History
+	if cfg.History == nil || *cfg.History {
+		if history, err = loadHistory(); err != nil {
+			warnings = append(warnings, err)
+		}
+	}
 	shortcuts, err := browser.MergeShortcuts(cfg.Shortcuts)
 	if err != nil {
 		warnings = append(warnings, err)
@@ -107,6 +113,7 @@ func run() error {
 		Shortcuts:     shortcuts,
 		Keys:          keys,
 		Bookmarks:     bookmarks,
+		History:       history,
 		Warning:       errors.Join(warnings...),
 		Graphics:      media.Supported(),
 		NoImages:      cfg.Images != nil && !*cfg.Images,
@@ -140,6 +147,15 @@ func loadBookmarks() (*config.Bookmarks, error) {
 		return nil, err
 	}
 	return config.LoadBookmarks(config.BookmarksPath(dir))
+}
+
+// loadHistory opens the history file in the data directory.
+func loadHistory() (*config.History, error) {
+	dir, err := browser.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	return config.LoadHistory(config.HistoryPath(dir))
 }
 
 // newBackend picks the page loader requested on the command line.

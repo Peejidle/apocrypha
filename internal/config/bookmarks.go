@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -111,32 +112,36 @@ func (b *Bookmarks) Remove(url string) error {
 	return nil
 }
 
-// save writes the file atomically: to a temporary file, then renamed over
-// the old one, so a crash can't leave it half written.
+// save writes the bookmarks file.
 func (b *Bookmarks) save() error {
-	if err := os.MkdirAll(filepath.Dir(b.path), 0o700); err != nil {
+	var buf bytes.Buffer
+	fmt.Fprintln(&buf, "# Apocrypha bookmarks: URL, a space, then the title.")
+	for _, bm := range b.items {
+		fmt.Fprintf(&buf, "%s %s\n", bm.URL, bm.Title)
+	}
+	if err := writeAtomic(b.path, buf.Bytes()); err != nil {
+		return fmt.Errorf("saving bookmarks: %w", err)
+	}
+	return nil
+}
+
+// writeAtomic writes a file in the data directory: to a temporary file,
+// then renamed over the old one, so a crash can't leave it half written.
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(b.path), ".bookmarks-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name()) // no-op after a successful rename
-
-	w := bufio.NewWriter(tmp)
-	fmt.Fprintln(w, "# Apocrypha bookmarks: URL, a space, then the title.")
-	for _, bm := range b.items {
-		fmt.Fprintf(w, "%s %s\n", bm.URL, bm.Title)
-	}
-	if err := w.Flush(); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), b.path); err != nil {
-		return fmt.Errorf("saving bookmarks: %w", err)
-	}
-	return nil
+	return os.Rename(tmp.Name(), path)
 }

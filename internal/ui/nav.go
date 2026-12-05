@@ -160,6 +160,7 @@ func (m Model) handleLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 	t.doc, t.docOpts = msg.doc, msg.opts
 	t.content, t.contentWidth = msg.content, msg.width
 	t.renderSeq++ // any re-render of the previous page is now stale
+	m.recordVisit(t)
 	cmds := []tea.Cmd{m.forgetImages(t), m.fetchImages(t)}
 
 	// Update history now that the navigation has actually succeeded.

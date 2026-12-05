@@ -105,6 +105,9 @@ type Options struct {
 	// Warning, if set, is shown in the status bar at startup (a config
 	// problem, say).
 	Warning error
+	// History records visited pages and feeds URL-bar suggestions. Nil
+	// turns both off.
+	History *config.History
 	// Clipboard copies text. Nil means clip.Copy (wl-copy, xclip, xsel).
 	Clipboard func(string) error
 	// Launcher starts mpv and xdg-open. The zero value runs them for real.
@@ -150,6 +153,7 @@ type Model struct {
 	promptOnStart bool      // open the URL bar on the first resize
 	codeBuf       string    // digits typed while picking a code block
 	hdCursor      int       // selected row in the heading list
+	history       *config.History
 	clipboard     func(string) error
 	warning       error // startup warning, kept until the first page starts loading
 
@@ -208,6 +212,7 @@ func New(opts Options) Model {
 	}
 	m.bookmarks = opts.Bookmarks
 	m.clipboard = opts.Clipboard
+	m.history = opts.History
 	if m.clipboard == nil {
 		m.clipboard = clip.Copy
 	}
@@ -516,6 +521,8 @@ func (m *Model) openURLBar(newTab bool) tea.Cmd {
 		m.urlbar.Prompt = " open in new tab: "
 	}
 	m.urlbar.Reset()
+	m.urlbar.ShowSuggestions = true
+	m.urlbar.SetSuggestions(m.urlSuggestions())
 	return m.urlbar.Focus()
 }
 

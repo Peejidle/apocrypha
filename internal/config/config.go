@@ -25,6 +25,9 @@ type Config struct {
 	// Images turns inline images on or off at startup in terminals that
 	// support them. Unset means on.
 	Images *bool `toml:"images"`
+	// History keeps a list of visited pages for URL-bar suggestions.
+	// Unset means on.
+	History *bool `toml:"history"`
 	// Shortcuts add to or override the built-in search shortcuts: a word
 	// and a URL with %s for the rest of what was typed. "" removes one.
 	Shortcuts map[string]string `toml:"shortcuts"`
