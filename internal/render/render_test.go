@@ -230,6 +230,7 @@ func TestGolden(t *testing.T) {
 				doc, err := ToMarkdown(readFixture(t, filepath.Base(path)), "https://example.com/blog/post", Options{Mode: mode})
 				doc.Markdown = PlainMarkers(doc.Markdown)
 				doc.Markdown = strings.ReplaceAll(doc.Markdown, "\uE002", "@@") // code-box markers, readably
+				doc.Markdown = stripHeadingMarks(doc.Markdown)
 				if err != nil {
 					t.Fatal(err)
 				}

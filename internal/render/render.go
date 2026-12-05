@@ -108,6 +108,7 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	doc.Images = rewriteMedia(root, base, opts.ImageSlots)
 	doc.Code = markCodeBlocks(root) // before links are numbered, so the text is clean
 	doc.Links = numberLinks(root, base)
+	markHeadings(root)
 
 	out, err := newConverter().ConvertNode(root)
 	if err != nil {
@@ -119,7 +120,7 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	// the content; put it back so the page still starts with its heading.
 	// (Readability keeps it when it differs from <title>; don't double it.)
 	if doc.Extracted && doc.Title != "" && !strings.Contains(md, "# "+doc.Title) {
-		md = "# " + doc.Title + "\n\n" + md
+		md = "# " + doc.Title + headingMark(1) + "\n\n" + md
 	}
 
 	doc.Markdown = tidy(md)

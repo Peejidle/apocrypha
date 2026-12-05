@@ -55,6 +55,7 @@ const (
 	modeBookmarks                  // choosing from the bookmark list (B)
 	modeHelp                       // the ? popup
 	modeCodePick                   // choosing a code block to copy (c)
+	modeHeadings                   // the heading list (h)
 )
 
 func (m inputMode) String() string {
@@ -75,6 +76,8 @@ func (m inputMode) String() string {
 		return "HELP"
 	case modeCodePick:
 		return "COPY"
+	case modeHeadings:
+		return "HEADINGS"
 	}
 	return "NORMAL"
 }
@@ -146,6 +149,7 @@ type Model struct {
 	helpReturn    inputMode // the mode the ? popup was opened from
 	promptOnStart bool      // open the URL bar on the first resize
 	codeBuf       string    // digits typed while picking a code block
+	hdCursor      int       // selected row in the heading list
 	clipboard     func(string) error
 	warning       error // startup warning, kept until the first page starts loading
 
@@ -393,6 +397,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleHelpKey(msg)
 	case modeCodePick:
 		return m.handleCodePickKey(msg)
+	case modeHeadings:
+		return m.handleHeadingsKey(msg)
 	case modeFormPick:
 		return m.handleFormPickKey(msg)
 	}
@@ -435,6 +441,9 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.Headings):
+		m.openHeadings()
+		return m, nil
 	case key.Matches(msg, k.CopyURL):
 		return m, m.copyURL()
 	case key.Matches(msg, k.CopyCode):
@@ -596,6 +605,8 @@ func (m Model) View() string {
 		b.WriteString(m.tabListView())
 	case modeBookmarks:
 		b.WriteString(m.bookmarksView())
+	case modeHeadings:
+		b.WriteString(m.headingsView())
 	case modeFormPick:
 		b.WriteString(m.formPickView())
 	case modeForm:

@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,5 +290,31 @@ func TestCodeBoxesAndText(t *testing.T) {
 	hidden := strings.Split(r.Decorate(out, Show{}), "\n")
 	if strings.Contains(hidden[boxes[1].Top], "[") {
 		t.Errorf("label should be border when hidden: %q", hidden[boxes[1].Top])
+	}
+}
+
+func TestHeadings(t *testing.T) {
+	raw := `<h1>Guide <a href="#g">¶</a></h1><p>Intro.</p><h2>Install <a href="/i">here</a></h2><p>Text.</p>
+<h3>On Arch</h3><p>pacman.</p><table><tr><td><h2>in table</h2></td></tr></table>`
+	doc, err := ToMarkdown(raw, "https://x.test/", Options{Mode: Full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewRenderer("dark")
+	out, _ := r.Render(doc.Markdown, 60)
+	hs := Headings(out)
+	var got []string
+	for _, h := range hs {
+		got = append(got, fmt.Sprintf("%d %s", h.Level, h.Text))
+	}
+	if strings.Join(got, "|") != "1 Guide|2 Install here|3 On Arch|2 in table" {
+		t.Errorf("headings = %q", got)
+	}
+	lines := strings.Split(out, "\n")
+	if !strings.Contains(ansi.Strip(lines[hs[2].Line]), "On Arch") {
+		t.Errorf("line %d is %q", hs[2].Line, lines[hs[2].Line])
+	}
+	if dec := r.Decorate(out, Show{}); strings.ContainsFunc(dec, func(r rune) bool { return headingLevel(r) > 0 }) {
+		t.Error("Decorate should remove heading tags")
 	}
 }

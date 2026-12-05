@@ -24,7 +24,7 @@ var (
 // helpAvailable reports whether ? opens help in the current mode.
 func (m Model) helpAvailable() bool {
 	switch m.input {
-	case modeNormal, modeHint, modeTabList, modeBookmarks, modeFormPick, modeCodePick:
+	case modeNormal, modeHint, modeTabList, modeBookmarks, modeFormPick, modeCodePick, modeHeadings:
 		return true
 	}
 	return false

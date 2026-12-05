@@ -154,6 +154,7 @@ var codeLabel = regexp.MustCompile("\uE003(\\d+):\\d+\uE004")
 // Showing or hiding them never changes the number of lines or the width
 // of anything, so the view doesn't move.
 func (r *Renderer) Decorate(content string, show Show) string {
+	content = stripHeadingMarks(content)
 	if strings.ContainsRune(content, LabelOpen) {
 		content = codeLabel.ReplaceAllStringFunc(content, func(m string) string {
 			num := codeLabel.FindStringSubmatch(m)[1]

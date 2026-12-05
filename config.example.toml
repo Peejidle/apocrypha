@@ -73,6 +73,7 @@ fill_form   = "i"
 reader_mode = "R"                         # reader mode / full page
 images      = "I"                         # inline images on/off
 external    = "O"                         # open page in your web browser
+headings    = "h"                         # list headings, jump to one
 copy_url    = "y"                         # copy the page's address
 copy_code   = "c"                         # copy a code block
 bookmark    = "b"                         # bookmark this page

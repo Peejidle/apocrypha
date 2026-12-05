@@ -95,6 +95,7 @@ default (`max_width`).
 | `R` | Reader mode ⇄ full page (see [Reader mode](#reader-mode)) |
 | `I` | Inline images on / off (see [Images and video](#images-and-video)) |
 | `O` | Open the current page in your desktop web browser (`xdg-open`) |
+| `h` | List the page's headings; enter jumps to one |
 | `c` | Copy a code block (see [Copying](#copying)) |
 | `y` | Copy the current page's address |
 | `b` | Bookmark the current page |
@@ -212,6 +213,12 @@ godoc = "https://go.dev/search?q=%s"   # %s is where your words go
 home  = "https://github.com/me"        # no %s: an alias, typed on its own
 so    = ""                             # remove a built-in
 ```
+
+## Headings
+
+`h` lists the page's headings as an outline, with the cursor on the section
+you're reading. Move with `j`/`k` and press enter to jump there: handy for
+going straight to one part of a long doc page.
 
 ## Copying
 
