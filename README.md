@@ -65,6 +65,7 @@ only for the session.
 | `r` | Reload |
 | `esc` | Stop loading; dismiss a message |
 | `q`, `ctrl-c` | Quit |
+| `?` | Show every keybind in a popup (any key closes it). Works everywhere except while typing. |
 
 All of these except the `g` sequences can be rebound in the
 [config file](#configuration).
@@ -201,7 +202,7 @@ images        = false                 # start with inline images off
 
 [style]
 max_width = 100                       # longest line; wider windows centre the text
-theme     = "dracula"                 # built-in name, a JSON theme file, or "auto"
+theme     = "terminal"                # built-in name or a JSON theme file
 links     = "subtle"                  # badge, subtle, or hidden
 
 [keys]
@@ -219,25 +220,36 @@ Search engines by name: `duckduckgo` (the default, its HTML version),
   the text in wider windows. Long lines are hard to read, and in a big
   terminal they can stretch to 200+ characters. Set it to `0` to use the
   whole window.
-- **`theme`** picks the colours: `auto` (dark or light to match your
-  terminal, the default), a built-in theme (`dark`, `light`, `dracula`,
-  `tokyo-night`, `pink`, `ascii`, `notty`), or your own JSON theme file. To
-  make one, dump a built-in theme and edit it:
+- **`theme`** picks the colours. The default, `terminal`, uses only your
+  terminal's 16 palette colours, for text and for code highlighting. It
+  matches whatever colour scheme your terminal has (a Ghostty or kitty
+  theme, say) and follows it when you switch. Other built-in themes, `dark`,
+  `light`, `dracula`, `tokyo-night`, `pink`, `ascii` and `notty`, use fixed
+  colours. Or write your own JSON theme file. To make one, dump a built-in
+  theme and edit it:
 
   ```sh
-  apoc --dump-theme dark > ~/.config/apocrypha/theme.json
+  apoc --dump-theme terminal > ~/.config/apocrypha/theme.json
   ```
 
   then set `theme = "~/.config/apocrypha/theme.json"`. The format is
   [glamour's style format]: colours (256-colour numbers like `"203"`, or
   `"#rrggbb"`), bold, italic and so on for each element (`document`,
   `heading`, `h1`–`h6`, `paragraph`, `link`, `code`, `code_block`, `table`,
-  …). Link-number badges use the theme's `code` colours. The
+  …). Use colour numbers `"0"`–`"15"` to stay on your terminal's palette.
+  Link-number badges use the theme's `code` colours. If every code
+  highlighting colour (`code_block.chroma`) is one of chroma's 16 palette
+  values, as in the `terminal` theme, code is highlighted with palette
+  colours too. The
   `GLAMOUR_STYLE` environment variable overrides the theme for one run.
 - **`links`** sets how link numbers look: `badge` (coloured `[12]`, the
   default), `subtle` (dim `[12]`), or `hidden`. Hidden numbers appear only
   while you pick a link with `f` / `F`. The text doesn't shift when they do,
   because room for them is kept, so lines can wrap a little early.
+
+- **Code blocks** (`<pre>` on the page) are drawn in a box, so they stand
+  apart from the prose. Preformatted text inside tables and lists isn't
+  boxed.
 
 [glamour's style format]: https://github.com/charmbracelet/glamour/tree/master/styles
 
@@ -319,8 +331,8 @@ that may not be running (on a bare Hyprland session it would otherwise hang
 on every request). As a result, cookies in that profile are encrypted with
 Chromium's built-in key instead of a keyring secret.
 
-By default the colour theme follows your terminal's background (dark or
-light). See [Styling](#styling) to change it.
+By default the colours come from your terminal's own palette, so they match
+its colour scheme. See [Styling](#styling) to change them.
 
 ## Development
 

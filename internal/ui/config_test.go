@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/Peejidle/apocrypha/internal/config"
 )
 
@@ -194,5 +196,60 @@ func TestBookmarks(t *testing.T) {
 	m = send(t, m, keys("x"))
 	if m.input != modeNormal || len(store.List()) != 0 {
 		t.Errorf("after deleting all: mode %v, %v", m.input, store.List())
+	}
+}
+
+func TestHelpPopup(t *testing.T) {
+	m, fb := newTestModel(t)
+	fb.pages["https://a.test"] = `<p>page text</p><a href="/x">x</a>`
+	m = open(t, m, "a.test")
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	m = send(t, m, keys("?"))
+	v := m.View()
+	for _, s := range []string{"Keys", "follow link by number", "next / previous tab", "any key closes"} {
+		if !strings.Contains(v, s) {
+			t.Errorf("help missing %q:\n%s", s, v)
+		}
+	}
+	if strings.Count(v, "\n") != strings.Count(m.vp.View(), "\n")+2+m.tabBarHeight() {
+		t.Errorf("overlay changed the screen height")
+	}
+	m = send(t, m, keys("j")) // any key closes, and does nothing else
+	if m.input != modeNormal || m.vp.YOffset != 0 {
+		t.Errorf("after closing: mode %v offset %d", m.input, m.vp.YOffset)
+	}
+
+	// From hint mode it returns to hint mode.
+	m = send(t, m, keys("f?"))
+	if m.input != modeHelp || m.helpReturn != modeHint {
+		t.Fatalf("mode %v from %v", m.input, m.helpReturn)
+	}
+	m = send(t, m, escKey)
+	if m.input != modeHint {
+		t.Errorf("back in %v, want hint mode", m.input)
+	}
+
+	// While typing, ? is just a character.
+	m = send(t, m, escKey)
+	m = send(t, m, keys("o"))
+	m = send(t, m, keys("what?"))
+	if m.input != modeURLBar || m.urlbar.Value() != "what?" {
+		t.Errorf("URL bar: mode %v value %q", m.input, m.urlbar.Value())
+	}
+}
+
+func TestHelpFollowsRebinds(t *testing.T) {
+	m, _ := newTestModelWith(t, func(o *Options) {
+		o.Keys = map[string][]string{"help": {"F1"}, "follow": {"e"}}
+	})
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = send(t, m, keys("?"))
+	if m.input == modeHelp {
+		t.Fatal("? should no longer open help")
+	}
+	m = send(t, m, tea.KeyMsg{Type: tea.KeyF1})
+	if m.input != modeHelp || !strings.Contains(m.View(), "e  ") {
+		t.Errorf("F1 help:\n%s", m.View())
 	}
 }

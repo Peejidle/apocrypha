@@ -4,9 +4,13 @@
 
 Version **2.4** introduces *incremental* sync.
 
+@@code-start
+
 ```
 apoc --lite https://example.com
 ```
+
+@@code-end
 
 | Flag   | Meaning       |
 |--------|---------------|

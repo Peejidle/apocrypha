@@ -41,6 +41,7 @@ type keyMap struct {
 	Reload     key.Binding
 	Stop       key.Binding
 	Quit       key.Binding
+	Help       key.Binding
 }
 
 func bind(help string, keys ...string) key.Binding {
@@ -76,6 +77,7 @@ func defaultKeyMap() keyMap {
 		Reload:     bind("reload", "r"),
 		Stop:       bind("stop loading", "esc"),
 		Quit:       bind("quit", "q", "ctrl+c"),
+		Help:       bind("this help", "?"),
 	}
 }
 
@@ -101,6 +103,7 @@ func (km *keyMap) actions() []action {
 		{"images", &km.Images}, {"external", &km.External},
 		{"bookmark", &km.Bookmark}, {"bookmarks", &km.Bookmarks},
 		{"reload", &km.Reload}, {"stop", &km.Stop}, {"quit", &km.Quit},
+		{"help", &km.Help},
 	}
 }
 
@@ -141,7 +144,12 @@ func (km *keyMap) apply(overrides map[string][]string) error {
 		}
 		var keys []string
 		for _, k := range overrides[name] {
-			if a, ok := keyAliases[strings.ToLower(k)]; ok {
+			if len([]rune(k)) > 1 {
+				// Named keys are case-insensitive ("F1", "Ctrl+D"); single
+				// characters are not ("G" isn't "g").
+				k = strings.ToLower(k)
+			}
+			if a, ok := keyAliases[k]; ok {
 				k = a
 			}
 			if k == "g" {

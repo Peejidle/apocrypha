@@ -94,6 +94,7 @@ func ToMarkdown(rawHTML, pageURL string, opts Options) (Document, error) {
 	dropControls(root)
 	doc.Images = rewriteMedia(root, base, opts.ImageSlots)
 	doc.Links = numberLinks(root, base)
+	markCodeBlocks(root)
 
 	out, err := newConverter().ConvertNode(root)
 	if err != nil {
@@ -248,6 +249,7 @@ type Renderer struct {
 	maxWidth int
 	links    LinkStyle
 	badge    string // SGR that starts a badge-style hint marker
+	palette  bool   // highlight code with palette colours (see usesPalette)
 
 	mu    sync.Mutex
 	cache map[int]*glamour.TermRenderer
@@ -272,6 +274,7 @@ func New(st Style) (*Renderer, error) {
 		maxWidth: max(st.MaxWidth, 0),
 		links:    st.Links,
 		badge:    badgeSGR(theme),
+		palette:  usesPalette(theme),
 		cache:    make(map[int]*glamour.TermRenderer),
 	}, nil
 }
@@ -309,10 +312,14 @@ func (r *Renderer) Render(md string, width int) (string, error) {
 	tr, ok := r.cache[wrap]
 	if !ok {
 		var err error
-		tr, err = glamour.NewTermRenderer(
+		opts := []glamour.TermRendererOption{
 			glamour.WithStyles(r.theme),
 			glamour.WithWordWrap(wrap),
-		)
+		}
+		if r.palette {
+			opts = append(opts, glamour.WithChromaFormatter("terminal16"))
+		}
+		tr, err = glamour.NewTermRenderer(opts...)
 		if err != nil {
 			return "", fmt.Errorf("creating renderer: %w", err)
 		}
@@ -323,6 +330,11 @@ func (r *Renderer) Render(md string, width int) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("rendering markdown: %w", err)
 	}
+	border := "\x1b[2m" // faint
+	if r.plain {
+		border = ""
+	}
+	out = boxCode(out, wrap, border)
 	if pad := (width - wrap) / 2; pad > 0 {
 		out = indent(out, strings.Repeat(" ", pad))
 	}

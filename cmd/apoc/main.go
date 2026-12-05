@@ -15,7 +15,6 @@ import (
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
@@ -170,10 +169,9 @@ func newRenderer(cs config.Style) (*render.Renderer, error) {
 	return r, errors.Join(problems...)
 }
 
-// glamourStyle chooses the Markdown theme. It must be decided before Bubble
-// Tea takes over the terminal, because detecting the background colour means
-// querying the terminal and reading its reply. $GLAMOUR_STYLE overrides the
-// config file's theme; with neither, dark or light follows the terminal.
+// glamourStyle chooses the Markdown theme: $GLAMOUR_STYLE for one run,
+// else the config file's theme, else "terminal", which uses the terminal's
+// own palette and so suits any colour scheme, dark or light.
 func glamourStyle(configured string) string {
 	if s := os.Getenv("GLAMOUR_STYLE"); s != "" {
 		return s
@@ -181,8 +179,5 @@ func glamourStyle(configured string) string {
 	if configured != "" && configured != "auto" {
 		return configured
 	}
-	if lipgloss.HasDarkBackground() {
-		return "dark"
-	}
-	return "light"
+	return "terminal"
 }

@@ -52,6 +52,7 @@ const (
 	modeFormPick                   // choosing which form to fill (i)
 	modeForm                       // filling in a form
 	modeBookmarks                  // choosing from the bookmark list (B)
+	modeHelp                       // the ? popup
 )
 
 func (m inputMode) String() string {
@@ -68,6 +69,8 @@ func (m inputMode) String() string {
 		return "FORM"
 	case modeBookmarks:
 		return "MARKS"
+	case modeHelp:
+		return "HELP"
 	}
 	return "NORMAL"
 }
@@ -124,10 +127,11 @@ type Model struct {
 	searchOrigin int         // scroll position when / was pressed
 	searchURL    string      // search engine template
 
-	launcher  media.Launcher
-	bookmarks *config.Bookmarks
-	bmCursor  int   // highlighted row in the bookmark list
-	warning   error // startup warning, kept until the first page starts loading
+	launcher   media.Launcher
+	bookmarks  *config.Bookmarks
+	bmCursor   int       // highlighted row in the bookmark list
+	helpReturn inputMode // the mode the ? popup was opened from
+	warning    error     // startup warning, kept until the first page starts loading
 
 	// Inline images (see images.go).
 	graphicsOK   bool // the terminal can show them
@@ -345,6 +349,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return cur, tea.Batch(cmds...)
 	}
 
+	if m.helpAvailable() && key.Matches(msg, m.keys.Help) {
+		m.openHelp()
+		return m, nil
+	}
+
 	switch m.input {
 	case modeHint:
 		return m.handleHintKey(msg)
@@ -352,6 +361,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleTabListKey(msg)
 	case modeBookmarks:
 		return m.handleBookmarksKey(msg)
+	case modeHelp:
+		return m.handleHelpKey(msg)
 	case modeFormPick:
 		return m.handleFormPickKey(msg)
 	}
@@ -532,6 +543,12 @@ func (m *Model) clearMessage() {
 func (m Model) View() string {
 	if !m.ready {
 		return "starting…"
+	}
+	if m.input == modeHelp {
+		under := m
+		under.input = m.helpReturn
+		under.gfx = "" // sent with this frame below, not inside the overlay
+		return m.gfx + overlay(under.View(), m.helpView(m.width, m.height), m.width)
 	}
 	var b strings.Builder
 	// Pending image transmissions go first: they are invisible and take no

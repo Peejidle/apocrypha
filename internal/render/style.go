@@ -15,8 +15,9 @@ import (
 
 // Style is how pages look.
 type Style struct {
-	// Theme is a glamour theme: a built-in name (dark, light, dracula,
-	// tokyo-night, pink, ascii, notty) or the path of a JSON theme file.
+	// Theme is a glamour theme: a built-in name (terminal, dark, light,
+	// dracula, tokyo-night, pink, ascii, notty) or the path of a JSON theme
+	// file.
 	Theme string
 	// MaxWidth caps the text width in columns; wider windows centre the
 	// text. 0 means use the whole window.
@@ -56,7 +57,7 @@ func ParseLinkStyle(s string) (LinkStyle, error) {
 
 // ThemeNames lists the built-in themes.
 func ThemeNames() []string {
-	names := make([]string, 0, len(styles.DefaultStyles))
+	names := []string{"terminal"}
 	for n := range styles.DefaultStyles {
 		names = append(names, n)
 	}
@@ -67,6 +68,9 @@ func ThemeNames() []string {
 // LoadTheme returns a built-in theme by name, or reads a JSON theme file
 // (anything containing a slash or ending in .json; ~ is expanded).
 func LoadTheme(name string) (ansi.StyleConfig, error) {
+	if name == "terminal" {
+		return terminalTheme(), nil
+	}
 	if cfg, ok := styles.DefaultStyles[name]; ok {
 		return *cfg, nil
 	}
@@ -93,6 +97,10 @@ func LoadTheme(name string) (ansi.StyleConfig, error) {
 // ThemeJSON returns a built-in theme as indented JSON, as a starting point
 // for a custom theme file.
 func ThemeJSON(name string) ([]byte, error) {
+	if name == "terminal" {
+		cfg := terminalTheme()
+		return json.MarshalIndent(cfg, "", "  ")
+	}
 	cfg, ok := styles.DefaultStyles[name]
 	if !ok {
 		return nil, fmt.Errorf("no built-in theme %q (have %s)", name, strings.Join(ThemeNames(), ", "))

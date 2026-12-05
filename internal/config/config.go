@@ -37,8 +37,8 @@ type Style struct {
 	// MaxWidth caps the text width in columns (wider windows centre it).
 	// Unset means DefaultMaxWidth; 0 means no limit.
 	MaxWidth *int `toml:"max_width"`
-	// Theme is a built-in theme name, a JSON theme file, or "auto" (dark or
-	// light to match the terminal). Unset means auto.
+	// Theme is a built-in theme name or a JSON theme file. Unset (or
+	// "auto") means "terminal", which follows the terminal's palette.
 	Theme string `toml:"theme"`
 	// Links is how link numbers are shown: badge, subtle or hidden.
 	Links string `toml:"links"`

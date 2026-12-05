@@ -153,3 +153,74 @@ func TestParseLinkStyle(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestCodeBoxes(t *testing.T) {
+	raw := `<p>Before the code.</p>
+<pre><code class="language-go">func main() {
+	fmt.Println("hi")
+}</code></pre>
+<p>After.</p>
+<ul><li>item <pre>in a list</pre></li></ul>
+<table><tr><td><pre>in a table</pre></td></tr></table>`
+	doc, err := ToMarkdown(raw, "https://x.test/", Options{Mode: Full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := NewRenderer("notty").Render(doc.Markdown, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var box []string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.ContainsAny(l, "╭│╰") && !strings.Contains(l, "in a table") {
+			box = append(box, strings.TrimRight(l, " "))
+		}
+	}
+	want := []string{
+		"  ╭─────────────────────────╮",
+		"  │  func main() {          │",
+		`  │      fmt.Println("hi")  │`,
+		"  │  }                      │",
+		"  ╰─────────────────────────╯",
+	}
+	if strings.Join(box, "\n") != strings.Join(want, "\n") {
+		t.Errorf("box:\n%s\nwant:\n%s\nfull output:\n%s", strings.Join(box, "\n"), strings.Join(want, "\n"), out)
+	}
+	if strings.ContainsRune(out, '') {
+		t.Errorf("markers leaked:\n%q", out)
+	}
+	for _, s := range []string{"Before the code.", "After.", "in a list", "in a table"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("lost %q", s)
+		}
+	}
+}
+
+func TestTerminalTheme(t *testing.T) {
+	cfg, err := LoadTheme("terminal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !usesPalette(cfg) {
+		t.Error("terminal theme's code colours should all be palette colours")
+	}
+	dark, _ := LoadTheme("dark")
+	if usesPalette(dark) {
+		t.Error("dark uses RGB highlighting")
+	}
+	r := NewRenderer("terminal")
+	doc, _ := ToMarkdown(`<h2>Title</h2><pre><code class="language-go">func f() {}</code></pre>`, "", Options{Mode: Full})
+	out, err := r.Render(doc.Markdown, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only palette colours: no 256-colour or RGB sequences.
+	if strings.Contains(out, "38;5;") || strings.Contains(out, "38;2;") {
+		if i := strings.Index(out, "38;"); i >= 0 {
+			t.Errorf("non-palette colour in output near %q", out[max(i-10, 0):min(i+20, len(out))])
+		}
+	}
+	if !strings.Contains(out, "\x1b[35mfunc") {
+		t.Errorf("keyword should be palette magenta:\n%q", out)
+	}
+}
