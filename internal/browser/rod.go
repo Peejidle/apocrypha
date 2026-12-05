@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -29,9 +33,12 @@ const settleTimeout = 3 * time.Second
 type Rod struct {
 	profileDir string
 
-	mu       sync.Mutex // guards launcher and browser
+	mu       sync.Mutex // guards launcher, browser and tempProfile
 	launcher *launcher.Launcher
 	browser  *rod.Browser
+	// tempProfile is set when the real profile was in use by another apoc
+	// and Chromium runs on a throwaway one instead.
+	tempProfile bool
 }
 
 // NewRod returns a Chromium backend whose profile lives under DataDir().
@@ -44,8 +51,16 @@ func NewRod() (*Rod, error) {
 	return &Rod{profileDir: filepath.Join(dir, "profile")}, nil
 }
 
-// Name implements Backend.
-func (r *Rod) Name() string { return "chromium" }
+// Name implements Backend. It notes when a temporary profile is in use, so
+// the status bar shows why saved logins are missing.
+func (r *Rod) Name() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.tempProfile {
+		return "chromium (temp profile)"
+	}
+	return "chromium"
+}
 
 // NewSession implements Backend.
 func (r *Rod) NewSession() Session { return &rodSession{r: r} }
@@ -63,9 +78,21 @@ func (r *Rod) ensureBrowser() (*rod.Browser, error) {
 		return nil, errors.New("chromium not found: install it (pacman -S chromium) or run with --lite")
 	}
 
+	// Chromium allows one browser per profile. If another apoc has it
+	// (a second window, say), use a throwaway profile rather than fail:
+	// no saved logins in this window, but it works.
+	profile, temp := r.profileDir, false
+	if profileInUse(r.profileDir) {
+		dir, err := os.MkdirTemp("", "apocrypha-profile-")
+		if err != nil {
+			return nil, fmt.Errorf("profile in use by another apoc, and no temporary one: %w", err)
+		}
+		profile, temp = dir, true
+	}
+
 	l := launcher.New().
 		Bin(bin).
-		UserDataDir(r.profileDir).
+		UserDataDir(profile).
 		Headless(true).
 		// Without this, a fresh profile asks the desktop keyring (over
 		// D-Bus) for a cookie-encryption key, and every network request
@@ -77,7 +104,10 @@ func (r *Rod) ensureBrowser() (*rod.Browser, error) {
 		Leakless(true)
 	u, err := l.Launch()
 	if err != nil {
-		return nil, fmt.Errorf("launching chromium: %w (is another apoc using the profile?)", err)
+		if temp {
+			_ = os.RemoveAll(profile)
+		}
+		return nil, fmt.Errorf("launching chromium: %w", err)
 	}
 
 	b := rod.New().ControlURL(u)
@@ -85,8 +115,31 @@ func (r *Rod) ensureBrowser() (*rod.Browser, error) {
 		l.Kill()
 		return nil, fmt.Errorf("connecting to chromium: %w", err)
 	}
-	r.launcher, r.browser = l, b
+	r.launcher, r.browser, r.tempProfile = l, b, temp
 	return b, nil
+}
+
+// profileInUse reports whether a running Chromium holds the profile.
+// Chromium marks a profile with a SingletonLock symlink pointing at
+// "hostname-pid"; a lock left by a crashed browser (dead pid) doesn't
+// count, as Chromium takes those over itself.
+func profileInUse(dir string) bool {
+	target, err := os.Readlink(filepath.Join(dir, "SingletonLock"))
+	if err != nil {
+		return false
+	}
+	i := strings.LastIndexByte(target, '-')
+	if i < 0 {
+		return false
+	}
+	host, _ := os.Hostname()
+	pid, err := strconv.Atoi(target[i+1:])
+	if err != nil || target[:i] != host {
+		return false
+	}
+	// Signal 0 checks the process exists without touching it.
+	err = syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // Close implements Backend. It shuts Chromium down if it was started, which
@@ -101,6 +154,9 @@ func (r *Rod) Close() error {
 	}
 	if r.launcher != nil {
 		r.launcher.Kill()
+		if r.tempProfile {
+			r.launcher.Cleanup() // waits for Chromium to exit, then deletes the profile
+		}
 	}
 	r.browser, r.launcher = nil, nil
 	return err

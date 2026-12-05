@@ -366,6 +366,11 @@ that may not be running (on a bare Hyprland session it would otherwise hang
 on every request). As a result, cookies in that profile are encrypted with
 Chromium's built-in key instead of a keyring secret.
 
+Chromium allows only one browser per profile. If you start a second `apoc`
+while one is already running, the second uses a temporary profile, deleted
+when it exits, and the status bar shows `chromium (temp profile)`. It works
+normally, but without your saved cookies and logins.
+
 By default the colours come from your terminal's own palette, so they match
 its colour scheme. See [Styling](#styling) to change them.
 
