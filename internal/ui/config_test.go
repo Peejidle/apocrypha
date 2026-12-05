@@ -1,0 +1,198 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Peejidle/apocrypha/internal/config"
+)
+
+func TestKeyOverrides(t *testing.T) {
+	tests := []struct {
+		name      string
+		overrides map[string][]string
+		wantErr   string
+		check     func(t *testing.T, km keyMap)
+	}{
+		{
+			name:      "rebind and alias",
+			overrides: map[string][]string{"quit": {"Q"}, "page_down": {"space"}, "down": {"j", "ctrl+n"}},
+			check: func(t *testing.T, km keyMap) {
+				if strings.Join(km.Quit.Keys(), ",") != "Q" || km.Quit.Help().Key != "Q" {
+					t.Errorf("quit = %v", km.Quit.Keys())
+				}
+				if strings.Join(km.PageDown.Keys(), ",") != " " || km.PageDown.Help().Key != "space" {
+					t.Errorf("page_down = %q", km.PageDown.Keys())
+				}
+				if strings.Join(km.Down.Keys(), ",") != "j,ctrl+n" {
+					t.Errorf("down = %v", km.Down.Keys())
+				}
+			},
+		},
+		{
+			name:      "unknown action",
+			overrides: map[string][]string{"teleport": {"z"}, "reload": {"ctrl+r"}},
+			wantErr:   `unknown action "teleport"`,
+			check: func(t *testing.T, km keyMap) {
+				if km.Reload.Keys()[0] != "ctrl+r" {
+					t.Error("valid overrides should still apply")
+				}
+			},
+		},
+		{
+			name:      "g is reserved",
+			overrides: map[string][]string{"bottom": {"g"}},
+			wantErr:   "g is reserved",
+		},
+		{
+			name:      "conflict",
+			overrides: map[string][]string{"reload": {"x"}},
+			wantErr:   `"x" is bound to both close_tab and reload`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			km := defaultKeyMap()
+			err := km.apply(tt.overrides)
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+			if tt.check != nil {
+				tt.check(t, km)
+			}
+		})
+	}
+}
+
+func TestDefaultKeysHaveNoConflicts(t *testing.T) {
+	km := defaultKeyMap()
+	if err := km.apply(nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The example config must name every action and nothing else, with the
+// real defaults, so it documents the keymap accurately.
+func TestExampleConfigMatchesKeymap(t *testing.T) {
+	cfg, err := config.Load("../../config.example.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	km := defaultKeyMap()
+	for _, a := range km.actions() {
+		keys, ok := cfg.Keys[a.name]
+		if !ok {
+			t.Errorf("example config lacks action %q", a.name)
+			continue
+		}
+		var want []string
+		for _, k := range a.b.Keys() {
+			want = append(want, keyLabel(k))
+		}
+		if strings.Join(keys, ",") != strings.ReplaceAll(strings.Join(want, ","), "ctrl-", "ctrl+") {
+			t.Errorf("%s: example says %v, default is %v", a.name, keys, a.b.Keys())
+		}
+	}
+	if len(cfg.Keys) != len(km.actions()) {
+		t.Errorf("example has %d actions, keymap %d", len(cfg.Keys), len(km.actions()))
+	}
+}
+
+func TestReboundKeysWork(t *testing.T) {
+	m, fb := newTestModelWith(t, func(o *Options) {
+		o.Keys = map[string][]string{"follow": {"e"}, "open": {"O"}, "external": {"ctrl+o"}}
+	})
+	if !strings.Contains(m.tab.doc.Markdown, "| e | follow link by number |") ||
+		!strings.Contains(m.tab.doc.Markdown, "Press **O** to open") {
+		t.Errorf("welcome page doesn't reflect the keymap:\n%s", m.tab.doc.Markdown)
+	}
+	fb.pages["https://start.test"] = `<a href="https://next.test/">next</a>`
+	m = send(t, m, keys("o"))
+	if m.input != modeNormal {
+		t.Fatalf("o should no longer open the URL bar")
+	}
+	m = send(t, m, keys("O"))
+	m = send(t, m, keys("start.test"))
+	m = send(t, m, enter)
+	m = send(t, m, keys("e1"))
+	if got := currentURL(m); got != "https://next.test/" {
+		t.Errorf("after e1: %s", got)
+	}
+}
+
+func TestStartupWarningSurvivesStartPage(t *testing.T) {
+	m, _ := newTestModelWith(t, func(o *Options) {
+		o.Warning = errors.New("config.toml: unknown setting colour")
+		o.StartURL = "https://start.test"
+	})
+	if !strings.Contains(m.View(), "unknown setting colour") {
+		t.Errorf("warning not shown:\n%s", m.View())
+	}
+}
+
+func TestBookmarks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bookmarks")
+	store, err := config.LoadBookmarks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, fb := newTestModelWith(t, func(o *Options) { o.Bookmarks = store })
+	fb.pages["https://a.test"] = "<p>a</p>"
+	fb.pages["https://b.test"] = "<p>b</p>"
+
+	m = send(t, m, keys("B"))
+	if m.input != modeNormal || !strings.Contains(m.View(), "no bookmarks yet") {
+		t.Errorf("empty list: %s", m.View())
+	}
+	m = send(t, m, keys("b"))
+	if !strings.Contains(m.View(), "no page to bookmark") {
+		t.Error("b on the welcome page")
+	}
+
+	m = open(t, m, "a.test")
+	m = send(t, m, keys("b"))
+	if !strings.Contains(m.View(), "bookmarked: title of https://a.test") {
+		t.Errorf("b: %s", m.View())
+	}
+	m = send(t, m, keys("b"))
+	if !strings.Contains(m.View(), "already bookmarked") {
+		t.Error("second b")
+	}
+	m = open(t, m, "b.test")
+	m = send(t, m, keys("b"))
+
+	raw, _ := os.ReadFile(path)
+	if !strings.Contains(string(raw), "https://a.test title of https://a.test\nhttps://b.test title of https://b.test\n") {
+		t.Errorf("file:\n%s", raw)
+	}
+
+	// The list: open the first in this tab, the second in a new one.
+	m = send(t, m, keys("B"))
+	if m.input != modeBookmarks || !strings.Contains(m.View(), "title of https://a.test") || !strings.Contains(m.View(), "MARKS") {
+		t.Fatalf("list: %s", m.View())
+	}
+	m = send(t, m, enter)
+	if currentURL(m) != "https://a.test" || len(m.tabs) != 1 {
+		t.Errorf("enter: %s, %d tabs", currentURL(m), len(m.tabs))
+	}
+	m = send(t, m, keys("Bjt"))
+	if currentURL(m) != "https://b.test" || len(m.tabs) != 2 {
+		t.Errorf("t: %s, %d tabs", currentURL(m), len(m.tabs))
+	}
+
+	// Delete both; the list closes when it empties.
+	m = send(t, m, keys("Bx"))
+	if !strings.Contains(m.View(), "removed bookmark: title of https://a.test") || m.input != modeBookmarks {
+		t.Errorf("x: %s", m.View())
+	}
+	m = send(t, m, keys("x"))
+	if m.input != modeNormal || len(store.List()) != 0 {
+		t.Errorf("after deleting all: mode %v, %v", m.input, store.List())
+	}
+}

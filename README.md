@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 7 of 8 (reader toggle). See [PLAN.md](PLAN.md).
+> **Status:** all 8 milestones done. See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -30,6 +30,7 @@ Make sure `~/.local/bin` is on your `$PATH`.
 apoc                              # welcome page; press o to open a URL
 apoc https://en.wikipedia.org     # open a page straight away
 apoc --lite example.com           # no Chromium, no JavaScript: plain HTTP
+apoc --config ~/alt.toml          # a different config file
 ```
 
 `--lite` starts instantly and uses almost no memory, but sites that build
@@ -58,9 +59,14 @@ only for the session.
 | `R` | Reader mode ⇄ full page (see [Reader mode](#reader-mode)) |
 | `I` | Inline images on / off (see [Images and video](#images-and-video)) |
 | `O` | Open the current page in your desktop web browser (`xdg-open`) |
+| `b` | Bookmark the current page |
+| `B` | Bookmarks: `j`/`k` move, `enter` open, `t` open in new tab, `x` delete, `esc` back |
 | `r` | Reload |
 | `esc` | Stop loading; dismiss a message |
 | `q`, `ctrl-c` | Quit |
+
+All of these except the `g` sequences can be rebound in the
+[config file](#configuration).
 
 Top of page is `gg` rather than `g` because `g` is a prefix, also used by
 `gt` / `gT`.
@@ -175,6 +181,43 @@ window, detached from the terminal.
 
 [kitty graphics protocol]: https://sw.kovidgoyal.net/kitty/graphics-protocol/
 
+## Configuration
+
+Settings live in `~/.config/apocrypha/config.toml` (or
+`$XDG_CONFIG_HOME/apocrypha/config.toml`). Everything is optional.
+[`config.example.toml`](config.example.toml) lists every setting and every
+bindable action with its default keys. Copy it to get started:
+
+```sh
+mkdir -p ~/.config/apocrypha
+cp config.example.toml ~/.config/apocrypha/config.toml
+```
+
+```toml
+start_page    = "https://lobste.rs"   # opened when no URL is given
+search_engine = "brave"               # or a URL with %s for the query
+images        = false                 # start with inline images off
+
+[keys]
+quit      = "Q"                       # a key…
+down      = ["j", "ctrl+n"]           # …or a list (replaces the defaults)
+page_down = ["space", "ctrl+f"]
+```
+
+Search engines by name: `duckduckgo` (the default, its HTML version),
+`google`, `bing`, `brave`, `startpage`, `kagi`, `mojeek`, `wikipedia`.
+
+Problems in the file are shown in the status bar at startup, such as an
+unknown setting, an unknown action, or two actions sharing a key. The rest
+of the file still applies, so a typo never stops the browser from starting.
+
+## Bookmarks
+
+`b` bookmarks the current page and `B` lists your bookmarks. They are kept in
+`~/.local/share/apocrypha/bookmarks` as plain text: one per line, the URL,
+then a space, then the title. Edit it by hand if you like. apoc rewrites the
+file when you add or delete a bookmark, so comments you add will be lost.
+
 ## Status bar
 
 ```
@@ -197,6 +240,7 @@ internal/browser    Backend (factory) and Session (one per tab) interfaces
   └─ lite.go        net/http + cookie jar (--lite)
 internal/render     HTML → Markdown → ANSI (pure, fixture-tested)
 internal/media      kitty graphics, image download, mpv / xdg-open
+internal/config     config.toml, bookmarks file
 internal/ui         Bubble Tea model: nav, tabs, hints, status bar, keys
 testdata/           HTML fixtures and golden Markdown
 ```

@@ -2,10 +2,14 @@
 //
 // Usage:
 //
-//	apoc [--lite] [URL]
+//	apoc [--lite] [--config FILE] [URL]
+//
+// Settings are read from ~/.config/apocrypha/config.toml; see
+// config.example.toml in the source tree.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -15,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/config"
 	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 	"github.com/Peejidle/apocrypha/internal/ui"
@@ -33,8 +38,9 @@ func main() {
 func run() error {
 	lite := flag.Bool("lite", false, "use plain HTTP instead of headless Chromium (no JavaScript)")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	configPath := flag.String("config", "", "config file (default ~/.config/apocrypha/config.toml)")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: apoc [--lite] [URL]\n\n")
+		fmt.Fprintf(os.Stderr, "usage: apoc [--lite] [--config FILE] [URL]\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -51,17 +57,42 @@ func run() error {
 		return fmt.Errorf("stdout is not a terminal")
 	}
 
+	// Config problems are shown in the status bar rather than refusing to
+	// start: a typo shouldn't lock you out of your browser.
+	var warnings []error
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		warnings = append(warnings, err)
+	}
+	bookmarks, err := loadBookmarks()
+	if err != nil {
+		warnings = append(warnings, err)
+	}
+
 	backend, err := newBackend(*lite)
 	if err != nil {
 		return err
 	}
 	defer backend.Close()
 
+	start := flag.Arg(0)
+	if start == "" {
+		start = cfg.StartPage
+	}
+	keys := map[string][]string{}
+	for action, k := range cfg.Keys {
+		keys[action] = k
+	}
 	model := ui.New(ui.Options{
-		Backend:  backend,
-		Renderer: render.NewRenderer(glamourStyle()),
-		StartURL: flag.Arg(0),
-		Graphics: media.Supported(),
+		Backend:   backend,
+		Renderer:  render.NewRenderer(glamourStyle()),
+		StartURL:  start,
+		SearchURL: cfg.SearchEngine,
+		Keys:      keys,
+		Bookmarks: bookmarks,
+		Warning:   errors.Join(warnings...),
+		Graphics:  media.Supported(),
+		NoImages:  cfg.Images != nil && !*cfg.Images,
 	})
 
 	final, err := tea.NewProgram(model, tea.WithAltScreen()).Run()
@@ -70,6 +101,28 @@ func run() error {
 		fmt.Print(m.Cleanup())
 	}
 	return err
+}
+
+// loadConfig reads the config file: path, or the default location.
+func loadConfig(path string) (config.Config, error) {
+	if path == "" {
+		var err error
+		if path, err = config.Path(); err != nil {
+			return config.Config{}, err
+		}
+	} else if _, err := os.Stat(path); err != nil {
+		return config.Config{}, err // an explicit file must exist
+	}
+	return config.Load(path)
+}
+
+// loadBookmarks opens the bookmarks file in the data directory.
+func loadBookmarks() (*config.Bookmarks, error) {
+	dir, err := browser.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	return config.LoadBookmarks(config.BookmarksPath(dir))
 }
 
 // newBackend picks the page loader requested on the command line.

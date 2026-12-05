@@ -49,7 +49,7 @@ func (m *Model) newTab() *tab {
 	return &tab{
 		id:   m.nextTabID,
 		sess: m.backend.NewSession(),
-		doc:  render.Document{Markdown: welcomeMarkdown},
+		doc:  render.Document{Markdown: m.welcomeMarkdown()},
 	}
 }
 
@@ -238,15 +238,6 @@ func (m Model) tabListView() string {
 		lines = append(lines, row, listURL.Render(ansi.Truncate("        "+url, m.width, "…")))
 	}
 
-	// Pad (or clip) to exactly the viewport height so the footer stays put.
-	h := m.vp.Height
-	if len(lines) > h {
-		// Keep the cursor row visible.
-		start := min(max(0, 3+2*m.tabCursor-h/2), len(lines)-h)
-		lines = lines[start : start+h]
-	}
-	for len(lines) < h {
-		lines = append(lines, "")
-	}
-	return strings.Join(lines, "\n")
+	// Exactly the viewport height, so the footer stays put.
+	return fitList(lines, m.vp.Height, 3+2*m.tabCursor)
 }

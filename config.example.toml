@@ -1,0 +1,51 @@
+# Apocrypha configuration. Copy to ~/.config/apocrypha/config.toml
+# (or $XDG_CONFIG_HOME/apocrypha/config.toml) and edit. Every setting is
+# optional; anything left out keeps its default. Mistakes are reported in
+# the status bar at startup and the rest of the file still applies.
+
+# Page to open when apoc is started without a URL. Unset: the welcome page.
+# start_page = "https://lite.duckduckgo.com/lite/"
+
+# Where words typed in the URL bar are searched. A name (duckduckgo,
+# google, bing, brave, startpage, kagi, mojeek, wikipedia) or a URL with %s
+# where the query goes.
+search_engine = "duckduckgo"
+# search_engine = "https://search.example.org/search?q=%s"
+
+# Inline images in kitty and Ghostty. false starts with them off (I still
+# toggles them).
+# images = true
+
+# Keybinds, by action. A key or a list of keys; listing an action replaces
+# all of its default keys. Key names: single characters ("j", "G", "/"),
+# "ctrl+x", "alt+x", "space", "enter", "esc", "tab", "up", "down", "left",
+# "right", "pgup", "pgdown", "home", "end", "f1"…"f12". "g" is reserved for
+# gg (top) and gt / gT (tabs). Shown here with their defaults.
+[keys]
+open        = "o"                         # open URL or search
+open_tab    = "t"                         # open URL in a new tab
+follow      = "f"                         # follow link by number
+follow_tab  = "F"                         # follow link in a new tab
+down        = ["j", "down"]
+up          = ["k", "up"]
+half_down   = "ctrl+d"
+half_up     = "ctrl+u"
+page_down   = ["space", "pgdown", "ctrl+f"]
+page_up     = ["ctrl+b", "pgup"]
+bottom      = ["G", "end"]
+search      = "/"                         # search in page
+next_match  = "n"
+prev_match  = "N"
+back        = "H"
+forward     = "L"
+tab_list    = "T"
+close_tab   = "x"
+fill_form   = "i"
+reader_mode = "R"                         # reader mode / full page
+images      = "I"                         # inline images on/off
+external    = "O"                         # open page in your web browser
+bookmark    = "b"                         # bookmark this page
+bookmarks   = "B"                         # list bookmarks
+reload      = "r"
+stop        = "esc"                       # stop loading
+quit        = ["q", "ctrl+c"]

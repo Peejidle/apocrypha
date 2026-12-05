@@ -89,12 +89,22 @@ func (f *fakeBackend) launch(name string, args ...string) error {
 
 func newTestModel(t *testing.T) (Model, *fakeBackend) {
 	t.Helper()
+	return newTestModelWith(t, nil)
+}
+
+// newTestModelWith is newTestModel with options adjusted by set.
+func newTestModelWith(t *testing.T, set func(*Options)) (Model, *fakeBackend) {
+	t.Helper()
 	fb := &fakeBackend{pages: map[string]string{}}
-	m := New(Options{
+	opts := Options{
 		Backend:  fb,
 		Renderer: render.NewRenderer("notty"),
 		Launcher: media.Launcher{Start: fb.launch},
-	})
+	}
+	if set != nil {
+		set(&opts)
+	}
+	m := New(opts)
 	// A blinking cursor schedules timers; tests don't need the animation.
 	m.urlbar.Cursor.SetMode(cursor.CursorStatic)
 	m.findbar.Cursor.SetMode(cursor.CursorStatic)

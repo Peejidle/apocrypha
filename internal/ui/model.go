@@ -19,6 +19,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -30,6 +31,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Peejidle/apocrypha/internal/browser"
+	"github.com/Peejidle/apocrypha/internal/config"
 	"github.com/Peejidle/apocrypha/internal/media"
 	"github.com/Peejidle/apocrypha/internal/render"
 )
@@ -42,13 +44,14 @@ const footerHeight = 2
 type inputMode int
 
 const (
-	modeNormal   inputMode = iota // keys drive the browser
-	modeURLBar                    // keys go to the URL bar
-	modeHint                      // typing a link number after f / F
-	modeTabList                   // choosing from the tab list (T)
-	modeSearch                    // typing an in-page search (/)
-	modeFormPick                  // choosing which form to fill (i)
-	modeForm                      // filling in a form
+	modeNormal    inputMode = iota // keys drive the browser
+	modeURLBar                     // keys go to the URL bar
+	modeHint                       // typing a link number after f / F
+	modeTabList                    // choosing from the tab list (T)
+	modeSearch                     // typing an in-page search (/)
+	modeFormPick                   // choosing which form to fill (i)
+	modeForm                       // filling in a form
+	modeBookmarks                  // choosing from the bookmark list (B)
 )
 
 func (m inputMode) String() string {
@@ -63,6 +66,8 @@ func (m inputMode) String() string {
 		return "SEARCH"
 	case modeFormPick, modeForm:
 		return "FORM"
+	case modeBookmarks:
+		return "MARKS"
 	}
 	return "NORMAL"
 }
@@ -76,11 +81,20 @@ type Options struct {
 	// SearchURL is the search engine template for bare words typed in the
 	// URL bar, with %s for the query. Empty means DuckDuckGo HTML.
 	SearchURL string
+	// Keys overrides keybinds by action name (from the config file).
+	Keys map[string][]string
+	// Bookmarks is the bookmark store; nil disables b and B.
+	Bookmarks *config.Bookmarks
+	// Warning, if set, is shown in the status bar at startup (a config
+	// problem, say).
+	Warning error
 	// Launcher starts mpv and xdg-open. The zero value runs them for real.
 	Launcher media.Launcher
-	// Graphics says the terminal supports kitty graphics; inline images
-	// start on (I toggles them). Without it only [img] placeholders show.
+	// Graphics says the terminal supports kitty graphics. Without it only
+	// [img] placeholders show.
 	Graphics bool
+	// NoImages starts with inline images off (I turns them on).
+	NoImages bool
 	// ImageFetch downloads an image. Nil means media.Fetch with
 	// media.DefaultClient.
 	ImageFetch func(ctx context.Context, url string) (*media.Picture, error)
@@ -110,7 +124,10 @@ type Model struct {
 	searchOrigin int         // scroll position when / was pressed
 	searchURL    string      // search engine template
 
-	launcher media.Launcher
+	launcher  media.Launcher
+	bookmarks *config.Bookmarks
+	bmCursor  int   // highlighted row in the bookmark list
+	warning   error // startup warning, kept until the first page starts loading
 
 	// Inline images (see images.go).
 	graphicsOK   bool // the terminal can show them
@@ -158,11 +175,20 @@ func New(opts Options) Model {
 		cursorMode:   cursor.CursorBlink,
 		launcher:     opts.Launcher,
 		graphicsOK:   opts.Graphics,
-		graphics:     opts.Graphics,
+		graphics:     opts.Graphics && !opts.NoImages,
 		imageFetch:   opts.ImageFetch,
 		usedImageIDs: map[uint32]bool{},
 		spinner:      spinner.New(spinner.WithSpinner(spinner.MiniDot)),
 		startURL:     opts.StartURL,
+	}
+	m.bookmarks = opts.Bookmarks
+	warnings := []error{opts.Warning}
+	if err := m.keys.apply(opts.Keys); err != nil {
+		warnings = append(warnings, err)
+	}
+	if err := errors.Join(warnings...); err != nil {
+		m.setError(err)
+		m.warning = err
 	}
 	if m.imageFetch == nil {
 		m.imageFetch = func(ctx context.Context, url string) (*media.Picture, error) {
@@ -266,7 +292,11 @@ func (m Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	if m.startURL != "" {
 		cmds = append(cmds, m.navigate(m.tab, m.startURL, navPush))
 		m.startURL = ""
+		if err := m.warning; err != nil {
+			m.setError(err) // starting the load cleared it; show it again
+		}
 	}
+	m.warning = nil
 	return m, tea.Batch(cmds...)
 }
 
@@ -314,6 +344,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleHintKey(msg)
 	case modeTabList:
 		return m.handleTabListKey(msg)
+	case modeBookmarks:
+		return m.handleBookmarksKey(msg)
 	case modeFormPick:
 		return m.handleFormPickKey(msg)
 	}
@@ -356,6 +388,10 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.nextMatch(-1)
 	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
 		m.startHint(key.Matches(msg, k.FollowTab))
+	case key.Matches(msg, k.Bookmark):
+		m.addBookmark()
+	case key.Matches(msg, k.Bookmarks):
+		m.openBookmarks()
 	case key.Matches(msg, k.ReaderMode):
 		return m, m.toggleReader()
 	case key.Matches(msg, k.Images):
@@ -501,6 +537,8 @@ func (m Model) View() string {
 	switch m.input {
 	case modeTabList:
 		b.WriteString(m.tabListView())
+	case modeBookmarks:
+		b.WriteString(m.bookmarksView())
 	case modeFormPick:
 		b.WriteString(m.formPickView())
 	case modeForm:
@@ -512,31 +550,10 @@ func (m Model) View() string {
 	return b.String()
 }
 
-// welcomeMarkdown is shown in a tab before anything is opened.
-const welcomeMarkdown = `# Apocrypha
-
-A terminal web browser.
-
-Press **o** to open a URL, or type words to search the web.
-
-| Key | Action |
-|-----|--------|
-| o / t | open URL (t: in a new tab) |
-| f / F | follow link by number (F: in a new tab) |
-| j / k | scroll down / up |
-| ctrl-d / ctrl-u | half page down / up |
-| space / ctrl-b | page down / up |
-| gg / G | top / bottom |
-| / n N | search in page, next / previous match |
-| H / L | back / forward |
-| gt / gT | next / previous tab |
-| T | list tabs |
-| i | fill in a form |
-| O | open page in your web browser |
-| R | reader mode / full page |
-| I | inline images on/off (kitty, Ghostty) |
-| x | close tab |
-| r | reload |
-| esc | stop loading |
-| q | quit |
-`
+// welcomeMarkdown is shown in a tab before anything is opened. Its key
+// table reflects the configured bindings.
+func (m Model) welcomeMarkdown() string {
+	return "# Apocrypha\n\nA terminal web browser.\n\n" +
+		"Press **" + m.keys.Open.Help().Key + "** to open a URL, or type words to search the web.\n\n" +
+		m.keys.helpTable()
+}

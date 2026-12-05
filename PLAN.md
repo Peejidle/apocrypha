@@ -27,7 +27,7 @@ A terminal web browser in Go. Binary: `apoc`.
 | `internal/render/` | Pure functions: HTML → Markdown (reader or full mode) and Markdown → ANSI. No terminal or network access, so it is fully testable against `testdata/` fixtures. |
 | `internal/ui/` | Bubble Tea model: URL bar, viewport, status bar, history, key handling. Talks to the backend only through `tea.Cmd`s so the TUI never blocks. |
 | `internal/media/` | Kitty graphics protocol (Unicode placeholders), image download and scaling, launching `mpv` / `xdg-open`. |
-| `internal/config/` | (M8) TOML config, keybinds, bookmarks. |
+| `internal/config/` | TOML config (start page, search engine, images, keybinds) and the plain-text bookmarks file. Keybind action names belong to `internal/ui`, which validates them. |
 | `testdata/` | Saved HTML fixtures and expectations for the render tests. |
 
 ### Key design decisions
@@ -53,6 +53,8 @@ A terminal web browser in Go. Binary: `apoc`.
   cells. The cells are text, so they scroll, clip and redraw through Bubble
   Tea's line renderer like anything else. The alternative, placing images at
   cursor positions, fights the renderer on every scroll.
+- **Config mistakes don't stop startup.** Whatever in the file is valid is
+  applied, and the problems are shown in the status bar.
 
 ## Milestones
 
