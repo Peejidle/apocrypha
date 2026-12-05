@@ -28,6 +28,9 @@ type Config struct {
 	// History keeps a list of visited pages for URL-bar suggestions.
 	// Unset means on.
 	History *bool `toml:"history"`
+	// Mouse turns on mouse wheel scrolling. Off by default: capturing the
+	// mouse means holding shift to select text.
+	Mouse bool `toml:"mouse"`
 	// Shortcuts add to or override the built-in search shortcuts: a word
 	// and a URL with %s for the rest of what was typed. "" removes one.
 	Shortcuts map[string]string `toml:"shortcuts"`

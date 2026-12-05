@@ -20,6 +20,10 @@ search_engine = "duckduckgo"
 # URL bar can complete addresses. Delete that file to clear it.
 # history = true
 
+# Scroll with the mouse wheel. Off by default, because while apoc has the
+# mouse you need to hold shift to select text in the terminal.
+# mouse = false
+
 # Search shortcuts: type "pkg slices" in the URL bar to search pkg.go.dev
 # instead of the search engine. Built in: pkg (Go packages), mdn, rs
 # (docs.rs), py (Python docs), arch (Arch wiki), wiki (Wikipedia), gh

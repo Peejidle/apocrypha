@@ -282,6 +282,13 @@ window, detached from the terminal.
 
 [kitty graphics protocol]: https://sw.kovidgoyal.net/kitty/graphics-protocol/
 
+## Mouse
+
+Apocrypha is keyboard-driven, but `mouse = true` in the config turns on
+wheel scrolling: three lines a step on a page, or one row at a time in the
+tab, bookmark and heading lists. It's off by default because while a program
+has the mouse, selecting text in the terminal takes shift + drag.
+
 ## Configuration
 
 Settings live in `~/.config/apocrypha/config.toml` (or
@@ -299,6 +306,7 @@ start_page    = "https://lobste.rs"   # opened when no URL is given
 search_engine = "brave"               # or a URL with %s for the query
 images        = false                 # start with inline images off
 history       = false                 # don't keep a history
+mouse         = true                  # scroll with the mouse wheel
 
 [style]
 max_width = 100                       # longest line; wider windows centre the text

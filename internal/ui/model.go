@@ -265,6 +265,9 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		}
 		return res, cmd
 
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case spinner.TickMsg:
 		// Let the spinner die out once no tab is loading.
 		if !m.anyLoading() {

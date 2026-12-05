@@ -119,7 +119,11 @@ func run() error {
 		NoImages:      cfg.Images != nil && !*cfg.Images,
 	})
 
-	final, err := tea.NewProgram(model, tea.WithAltScreen()).Run()
+	progOpts := []tea.ProgramOption{tea.WithAltScreen()}
+	if cfg.Mouse {
+		progOpts = append(progOpts, tea.WithMouseCellMotion())
+	}
+	final, err := tea.NewProgram(model, progOpts...).Run()
 	if m, ok := final.(ui.Model); ok {
 		// Free any images we sent, so the terminal doesn't hold on to them.
 		fmt.Print(m.Cleanup())
