@@ -56,9 +56,9 @@ Each milestone is finished, tested and committed before the next starts.
    `ctrl-d/u`, back/forward `H/L`, reload `r`, quit `q`. Status bar (URL,
    loading state, tab count, mode). Both backends. Render tests with
    fixtures. README, LICENSE, Makefile.
-2. **Link hints** — links numbered inline as `[12]`; `f<n><enter>`
-   follows, `F<n><enter>` opens in a new tab (new tab lands in M3; until
-   then `F` behaves like `f`).
+2. **Link hints** — links numbered inline as `[12]`; `f<n>` follows,
+   `F<n>` opens in a new tab (new tab lands in M3; until then `F` behaves
+   like `f`). Follows as soon as the number is unambiguous, else on enter.
 3. **Tabs** — list, `gt`/`gT` switch, `x` close. Each tab has its own
    history and (in rod) its own `*rod.Page`.
 4. **Search** — `/` in-page search with `n`/`N`; a bare term in the URL

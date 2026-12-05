@@ -36,6 +36,7 @@ func TestToMarkdown(t *testing.T) {
 		wantTitle     string
 		contains      []string
 		excludes      []string
+		wantLinks     []string // URLs in hint order; nil skips the check
 	}{
 		{
 			name:          "article reader keeps the story and drops the chrome",
@@ -47,11 +48,12 @@ func TestToMarkdown(t *testing.T) {
 			contains: []string{
 				"# The Lighthouse Keepers of Skerryvore",
 				"## Life on the rock",
-				"[Fresnel lens](https://example.com/glossary/fresnel)",
+				"Fresnel lens`[1]`",
 				"- Trim the wicks at sunset",
 				"> The sea was our only neighbour",
 			},
-			excludes: []string{"Subscribe now", "Ten weird tricks", "Privacy policy", "trackingPixel", "font-family"},
+			excludes:  []string{"Subscribe now", "Ten weird tricks", "Privacy policy", "trackingPixel", "font-family", "https://"},
+			wantLinks: []string{"https://example.com/glossary/fresnel"},
 		},
 		{
 			name:     "article full keeps nav and footer but never scripts or styles",
@@ -62,25 +64,36 @@ func TestToMarkdown(t *testing.T) {
 			excludes: []string{"trackingPixel", "font-family"},
 		},
 		{
-			name:          "relative links resolve against the page URL",
-			fixture:       "links.html",
-			pageURL:       base,
-			mode:          Reader,
-			wantExtracted: true,
-			wantTitle:     "Link Directory",
+			name:    "links become numbered hints resolved against the page URL",
+			fixture: "links.html",
+			pageURL: base,
+			mode:    Full,
 			contains: []string{
-				"[introduction](https://example.com/docs/intro)",
-				"[guide](https://example.com/blog/guide.html)",
-				"[external FAQ](https://other.example.net/faq)",
-				"[the team](mailto:hello@example.com)",
+				"Read the introduction`[1]`, the guide`[2]`, or the external FAQ`[3]`.",
+				"Contact the team`[4]`.",
+				"The introduction`[1]` is worth", // same URL, same number
+				"Fresnel lenses.`[5]`",           // citation text replaced by the hint
+				"Toggle menu Back to top",        // unfollowable links become plain text
+				"see apoc(1)[7]",                 // no backticks inside <pre>
+			},
+			excludes: []string{"](https://example.com/docs", "](#", "javascript", "[1]`[5]`"},
+			wantLinks: []string{
+				"https://example.com/docs/intro",
+				"https://example.com/blog/guide.html",
+				"https://other.example.net/faq",
+				"mailto:hello@example.com",
+				"https://example.com/blog/post#cite-1",
+				"https://example.com/gallery",
+				"https://example.com/man/apoc",
 			},
 		},
 		{
-			name:     "without a page URL links stay relative",
-			fixture:  "links.html",
-			pageURL:  "",
-			mode:     Full,
-			contains: []string{"[introduction](/docs/intro)", "[guide](guide.html)"},
+			name:      "without a page URL links stay relative",
+			fixture:   "links.html",
+			pageURL:   "",
+			mode:      Full,
+			contains:  []string{"introduction`[1]`"},
+			wantLinks: []string{"/docs/intro", "guide.html", "https://other.example.net/faq", "mailto:hello@example.com", "#cite-1", "/gallery", "/man/apoc"},
 		},
 		{
 			name:    "structure: tables, code, ordered lists, emphasis",
@@ -106,7 +119,8 @@ func TestToMarkdown(t *testing.T) {
 			mode:          Reader,
 			wantExtracted: true,
 			wantTitle:     "Status",
-			contains:      []string{"All systems operational", "[History](https://status.example.org/history)"},
+			contains:      []string{"All systems operational", "History`[1]`"},
+			wantLinks:     []string{"https://status.example.org/history"},
 		},
 		{
 			name:    "empty document falls back without error",
@@ -136,6 +150,18 @@ func TestToMarkdown(t *testing.T) {
 			for _, s := range tt.excludes {
 				if strings.Contains(doc.Markdown, s) {
 					t.Errorf("markdown should not contain %q", s)
+				}
+			}
+			if tt.wantLinks != nil {
+				var got []string
+				for i, l := range doc.Links {
+					if l.N != i+1 {
+						t.Errorf("link %d has N=%d; numbers must be dense from 1", i, l.N)
+					}
+					got = append(got, l.URL)
+				}
+				if strings.Join(got, "\n") != strings.Join(tt.wantLinks, "\n") {
+					t.Errorf("links:\n got %q\nwant %q", got, tt.wantLinks)
 				}
 			}
 			if strings.Contains(doc.Markdown, "\n\n\n") {

@@ -24,7 +24,9 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/strikethrough"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
 	"github.com/charmbracelet/glamour"
+	"github.com/charmbracelet/glamour/styles"
 	readability "github.com/go-shiori/go-readability"
+	"golang.org/x/net/html"
 )
 
 // Mode selects how much of the page is rendered.
@@ -50,8 +52,11 @@ type Document struct {
 	// Title is readability's idea of the article title, or "" if the
 	// whole body was used (callers should then use the <title>).
 	Title string
-	// Markdown is the converted content, with links made absolute.
+	// Markdown is the converted content. Links appear only as [N] hint
+	// markers; Links maps each number to its URL.
 	Markdown string
+	// Links lists the page's followable links in hint-number order.
+	Links []Link
 	// Extracted reports whether reader extraction succeeded. It is false in
 	// Full mode and when Reader mode fell back to the whole body.
 	Extracted bool
@@ -71,14 +76,22 @@ func ToMarkdown(rawHTML, pageURL string, mode Mode) (Document, error) {
 		}
 	}
 
+	root, err := html.Parse(strings.NewReader(content))
+	if err != nil {
+		return Document{}, fmt.Errorf("parsing HTML: %w", err)
+	}
+	doc.Links = numberLinks(root, baseURL(pageURL))
+
 	var opts []converter.ConvertOptionFunc
 	if base := domainOf(pageURL); base != "" {
+		// Still needed for image sources.
 		opts = append(opts, converter.WithDomain(base))
 	}
-	md, err := newConverter().ConvertString(content, opts...)
+	out, err := newConverter().ConvertNode(root, opts...)
 	if err != nil {
 		return Document{}, fmt.Errorf("converting to markdown: %w", err)
 	}
+	md := string(out)
 
 	// Readability moves the article's headline into Title and drops it from
 	// the content; put it back so the page still starts with its heading.
@@ -136,6 +149,32 @@ func domainOf(pageURL string) string {
 	return u.String()
 }
 
+// baseURL parses pageURL for resolving relative links, or returns nil if it
+// is not an absolute URL (links then stay as written).
+func baseURL(pageURL string) *url.URL {
+	u, err := url.Parse(pageURL)
+	if err != nil || !u.IsAbs() {
+		return nil
+	}
+	return u
+}
+
+// styleOption returns the glamour style, adjusted for link hints. Hints are
+// inline code spans, and the stock styles pad those with a space either
+// side, which leaves gaps like "Weser [3]  estuary" and "County [7] ,".
+// The padding is removed so a hint sits against its link text; the badge
+// colour still sets it apart.
+func styleOption(name string) glamour.TermRendererOption {
+	base, ok := styles.DefaultStyles[name]
+	if !ok {
+		// Unknown name: let glamour report it when the renderer is built.
+		return glamour.WithStandardStyle(name)
+	}
+	cfg := *base // a shallow copy is enough: only string fields change
+	cfg.Code.Prefix, cfg.Code.Suffix = "", ""
+	return glamour.WithStyles(cfg)
+}
+
 var blankRuns = regexp.MustCompile(`\n{3,}`)
 
 // tidy normalises whitespace: trailing spaces and runs of blank lines are
@@ -183,7 +222,7 @@ func (r *Renderer) Render(md string, width int) (string, error) {
 	if !ok {
 		var err error
 		tr, err = glamour.NewTermRenderer(
-			glamour.WithStandardStyle(r.style),
+			styleOption(r.style),
 			glamour.WithWordWrap(width),
 		)
 		if err != nil {

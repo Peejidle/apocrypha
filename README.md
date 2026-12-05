@@ -7,7 +7,7 @@ readable content and renders it as Markdown in your terminal.
 Built for Arch Linux on Hyprland with kitty or foot, but it should run on any
 Linux terminal.
 
-> **Status:** milestone 1 of 8 (core browsing). See [PLAN.md](PLAN.md).
+> **Status:** milestone 2 of 8 (link hints). See [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -39,6 +39,8 @@ only for the session.
 | Key | Action |
 | --- | --- |
 | `o` | Open the URL bar (`enter` to go, `esc` to cancel). Scheme is optional. |
+| `f` *N* | Follow link *N* (see [Link hints](#link-hints)) |
+| `F` *N* | Follow link *N* in a new tab (until tabs land in milestone 3, opens in the current tab) |
 | `j` / `k`, `↓` / `↑` | Scroll one line |
 | `ctrl-d` / `ctrl-u` | Half page down / up |
 | `space` / `ctrl-b` | Page down / up (also `pgdn` / `pgup`, `ctrl-f`) |
@@ -50,6 +52,24 @@ only for the session.
 
 Top of page is `gg` rather than `g` because `g` is a prefix: `gt` / `gT` will
 switch tabs.
+
+## Link hints
+
+Every link is numbered inline, right after its text: `the Weser[3] estuary`.
+Link URLs are never printed in the page text. The number is how you follow
+a link.
+
+Press `f` and type the number. The bottom line previews where it goes as you
+type. Apocrypha follows the link as soon as the number is unambiguous: on a
+page with 40 links, `f7` goes straight to link 7, while `f3` waits because
+30–39 exist. Press `enter` to go to `3` itself. `backspace` edits and `esc`
+cancels.
+
+A URL that appears several times on a page keeps a single number. Footnote
+links like Wikipedia's `[12]` show only the hint, so you don't get `[12][57]`.
+`javascript:` and bare `#` links aren't numbered. They render as plain text.
+Following a `mailto:` or other non-web link shows an error for now. Milestone
+6 hands those to `xdg-open`.
 
 ## Status bar
 
@@ -83,9 +103,12 @@ Loading a page:
    serialized DOM.
 2. **Extract**: in reader mode, [go-readability] finds the main content.
    If that fails or finds no text, the whole body is used.
-3. **Convert**: [html-to-markdown] (with table and strikethrough plugins)
-   turns it into Markdown and makes links absolute.
-4. **Render**: [glamour] draws the Markdown for the terminal, wrapped to the
+3. **Number links**: each `<a href>` is unwrapped, followed by a `[N]`
+   marker (an inline code span, so it renders as a coloured badge), and its
+   absolute URL is recorded in `Document.Links`.
+4. **Convert**: [html-to-markdown] (with table and strikethrough plugins)
+   turns it into Markdown.
+5. **Render**: [glamour] draws the Markdown for the terminal, wrapped to the
    window width. The Markdown is cached, so a resize only repeats this step.
 
 All of this runs inside a `tea.Cmd`, so the UI never blocks. Each navigation

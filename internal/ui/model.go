@@ -36,11 +36,15 @@ type inputMode int
 const (
 	modeNormal inputMode = iota // keys drive the browser
 	modeURLBar                  // keys go to the URL bar
+	modeHint                    // typing a link number after f / F
 )
 
 func (m inputMode) String() string {
-	if m == modeURLBar {
+	switch m {
+	case modeURLBar:
 		return "OPEN"
+	case modeHint:
+		return "FOLLOW"
 	}
 	return "NORMAL"
 }
@@ -114,6 +118,9 @@ type Model struct {
 	input    inputMode
 	pendingG bool // "g" was pressed; waiting for the second key
 
+	hintBuf    string // digits typed so far in hint mode
+	hintNewTab bool   // hint mode was entered with F
+
 	vp      viewport.Model
 	urlbar  textinput.Model
 	spinner spinner.Model
@@ -173,10 +180,7 @@ func (m Model) Update(msg tea.Msg) (res tea.Model, cmd tea.Cmd) {
 		return m.resize(msg)
 
 	case tea.KeyMsg:
-		if m.input == modeURLBar {
-			return m.handleURLBarKey(msg)
-		}
-		return m.handleNormalKey(msg)
+		return m.handleKey(msg)
 
 	case spinner.TickMsg:
 		// Let the spinner die out once nothing is loading.
@@ -251,31 +255,42 @@ func (m Model) resize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-// handleNormalKey dispatches a key in normal mode.
-func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+// handleKey routes a key press to the handler for the current input mode.
+func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.input == modeURLBar {
+		return m.handleURLBarKey(msg)
+	}
+
 	// Keys that arrive in the same read (fast typing, a slow link) come as
-	// one message with several runes. In normal mode each is a command, so
-	// replay them one at a time.
+	// one message with several runes. Outside the URL bar each rune is its
+	// own command, and one may switch modes ("o", "f"), so replay them one
+	// at a time, re-routing after each.
 	if msg.Type == tea.KeyRunes && len(msg.Runes) > 1 && !msg.Paste {
 		cur := m
 		var cmds []tea.Cmd
 		for i, r := range msg.Runes {
-			var next tea.Model
-			var c tea.Cmd
 			if cur.input == modeURLBar {
-				// An "o" earlier in the batch opened the URL bar: the rest
+				// An "o" earlier in the burst opened the URL bar: the rest
 				// is what the user typed into it.
 				rest := tea.KeyMsg{Type: tea.KeyRunes, Runes: msg.Runes[i:]}
-				next, c = cur.handleURLBarKey(rest)
+				next, c := cur.handleURLBarKey(rest)
 				return next, tea.Batch(append(cmds, c)...)
 			}
-			next, c = cur.handleNormalKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			next, c := cur.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 			cur = next.(Model)
 			cmds = append(cmds, c)
 		}
 		return cur, tea.Batch(cmds...)
 	}
 
+	if m.input == modeHint {
+		return m.handleHintKey(msg)
+	}
+	return m.handleNormalKey(msg)
+}
+
+// handleNormalKey dispatches a key in normal mode.
+func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Resolve a pending "g" prefix first.
 	if m.pendingG {
 		m.pendingG = false
@@ -298,6 +313,8 @@ func (m Model) handleNormalKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.input = modeURLBar
 		m.urlbar.Reset()
 		return m, m.urlbar.Focus()
+	case key.Matches(msg, k.Follow), key.Matches(msg, k.FollowTab):
+		m.startHint(key.Matches(msg, k.FollowTab))
 	case key.Matches(msg, k.Down):
 		m.vp.ScrollDown(1)
 	case key.Matches(msg, k.Up):
@@ -559,6 +576,7 @@ Press **o** to open a URL.
 | space / ctrl-b | page down / up |
 | gg / G | top / bottom |
 | H / L | back / forward |
+| f / F | follow link by number (F: new tab) |
 | r | reload |
 | esc | stop loading |
 | q | quit |

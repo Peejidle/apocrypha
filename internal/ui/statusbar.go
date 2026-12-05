@@ -14,6 +14,7 @@ var (
 	barStyle    = lipgloss.NewStyle().Background(lipgloss.Color("0")).Foreground(lipgloss.Color("7"))
 	normalBadge = lipgloss.NewStyle().Background(lipgloss.Color("4")).Foreground(lipgloss.Color("0")).Bold(true).Padding(0, 1)
 	openBadge   = lipgloss.NewStyle().Background(lipgloss.Color("3")).Foreground(lipgloss.Color("0")).Bold(true).Padding(0, 1)
+	hintBadge   = lipgloss.NewStyle().Background(lipgloss.Color("5")).Foreground(lipgloss.Color("0")).Bold(true).Padding(0, 1)
 	segStyle    = lipgloss.NewStyle().Background(lipgloss.Color("8")).Foreground(lipgloss.Color("15")).Padding(0, 1)
 	loadStyle   = lipgloss.NewStyle().Background(lipgloss.Color("0")).Foreground(lipgloss.Color("3")).Padding(0, 1)
 	errSegStyle = lipgloss.NewStyle().Background(lipgloss.Color("1")).Foreground(lipgloss.Color("15")).Bold(true).Padding(0, 1)
@@ -26,9 +27,14 @@ var (
 //
 //	NORMAL  https://example.com/page             ⠋ loading  reader  chromium  1/1
 func (m Model) statusBar() string {
-	badge := normalBadge.Render(m.input.String())
-	if m.input == modeURLBar {
+	var badge string
+	switch m.input {
+	case modeURLBar:
 		badge = openBadge.Render(m.input.String())
+	case modeHint:
+		badge = hintBadge.Render(m.input.String())
+	default:
+		badge = normalBadge.Render(m.input.String())
 	}
 
 	// Loading state: spinner while loading, ERR after a failure, else
@@ -73,6 +79,8 @@ func (m Model) bottomLine() string {
 
 	var line string
 	switch {
+	case m.input == modeHint && m.message == "":
+		line = m.hintLine()
 	case m.message != "" && m.isError:
 		line = errText.Render(" error: " + oneLine(m.message))
 	case m.message != "":
